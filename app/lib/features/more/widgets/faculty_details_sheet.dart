@@ -6,6 +6,7 @@ import '../../../models/faculty_review.dart';
 import '../../../services/faculty_review_storage.dart';
 import 'faculty_avatar.dart';
 import 'faculty_review_form.dart';
+import 'package:app/theme/tones.dart';
 
 class FacultyDetailsSheet extends StatefulWidget {
   const FacultyDetailsSheet({
@@ -26,12 +27,6 @@ class FacultyDetailsSheet extends StatefulWidget {
 class _FacultyDetailsSheetState extends State<FacultyDetailsSheet> {
   late List<FacultyReview> _localReviews;
 
-  static const Color _ink = Color(0xFF0F172A);
-  static const Color _muted = Color(0xFF6B7280);
-  static const Color _accent = Color(0xFF2563EB);
-  static const Color _flatBg = Color(0xFFF8FAFC);
-  static const Color _flatBorder = Color(0xFFF1F5F9);
-
   @override
   void initState() {
     super.initState();
@@ -46,94 +41,20 @@ class _FacultyDetailsSheetState extends State<FacultyDetailsSheet> {
     }
   }
 
-  Future<void> _launchURL(String urlString) async {
-    if (urlString.isEmpty) return;
-    final uri = Uri.parse(urlString);
+  void _toast(String message) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _launch(Uri uri, {LaunchMode mode = LaunchMode.platformDefault, required String failure}) async {
     try {
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not open: $urlString')),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error launching URL: $e')),
-        );
-      }
+      if (!await launchUrl(uri, mode: mode)) _toast(failure);
+    } catch (_) {
+      _toast(failure);
     }
   }
 
-  Future<void> _launchEmail(String email) async {
-    if (email.isEmpty) return;
-    final uri = Uri(
-      scheme: 'mailto',
-      path: email,
-    );
-    try {
-      if (!await launchUrl(uri)) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not send email to $email')),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error opening email client: $e')),
-        );
-      }
-    }
-  }
-
-  String _formatDate(DateTime dt) {
-    return '${dt.day}/${dt.month}/${dt.year}';
-  }
-
-  Widget _buildDetailRow(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required String value,
-    Widget? trailing,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Icon(icon, color: _accent, size: 20),
-        const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: isDark ? Colors.grey[400] : _muted,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              value.isNotEmpty ? value : '-',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white : _ink,
-              ),
-            ),
-          ],
-        ),
-        const Spacer(),
-        if (trailing != null) trailing,
-      ],
-    );
-  }
+  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  String _formatDate(DateTime dt) => '${dt.day} ${_months[dt.month - 1]} ${dt.year}';
 
   void _showAddReviewDialog() {
     showDialog(
@@ -145,413 +66,236 @@ class _FacultyDetailsSheetState extends State<FacultyDetailsSheet> {
             final email = widget.faculty.email.trim();
             await FacultyReviewStorage.addReview(email, review);
             final updatedReviews = await FacultyReviewStorage.getReviews(email);
-            setState(() {
-              _localReviews = updatedReviews;
-            });
+            setState(() => _localReviews = updatedReviews);
             widget.onReviewSubmitted(updatedReviews);
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Review submitted successfully!')),
-              );
-            }
+            _toast('Review posted');
           },
         );
       },
     );
   }
 
-  Widget _buildReviewsSection(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+  Widget _stars(Tones t, double rating, double size) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < 5; i++)
+          Icon(
+            i < rating.round() ? Icons.star_rounded : Icons.star_outline_rounded,
+            size: size,
+            color: i < rating.round() ? t.warning : t.faint,
+          ),
+      ],
+    );
+  }
+
+  Widget _infoRow(Tones t, {required String label, required String value, VoidCallback? onTap, IconData? trailing, String? tooltip}) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        child: Row(
+          children: [
+            SizedBox(width: 92, child: Text(label, style: TextStyle(fontSize: 13, color: t.muted))),
+            Expanded(
+              child: Text(value.isNotEmpty ? value : '—', style: TextStyle(fontSize: 14, color: t.ink)),
+            ),
+            if (trailing != null) Icon(trailing, size: 16, color: t.faint, semanticLabel: tooltip),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _reviewsSection(Tones t) {
     final hasReviews = _localReviews.isNotEmpty;
-    final avgRating = hasReviews
-        ? _localReviews.map((r) => r.rating).reduce((a, b) => a + b) / _localReviews.length
-        : 0.0;
+    final avg = hasReviews ? _localReviews.map((r) => r.rating).reduce((a, b) => a + b) / _localReviews.length : 0.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 24),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'RATINGS & REVIEWS',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: isDark ? Colors.grey[400] : _muted,
-                letterSpacing: 1.5,
-              ),
-            ),
+            Expanded(child: Text('Reviews', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: t.ink))),
             TextButton.icon(
               onPressed: _showAddReviewDialog,
-              icon: const Icon(Icons.rate_review_outlined, size: 16, color: _accent),
-              label: const Text(
-                'Write a Review',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: _accent),
-              ),
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: const Text('Write a review'),
             ),
           ],
         ),
         const SizedBox(height: 8),
-
-        // Average rating summary
         Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF0F172A) : _flatBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isDark ? Colors.white.withValues(alpha: 0.05) : _flatBorder,
-            ),
-          ),
+          decoration: BoxDecoration(color: t.well, borderRadius: BorderRadius.circular(22)),
           child: Row(
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        hasReviews ? avgRating.toStringAsFixed(1) : '—',
-                        style: TextStyle(
-                          fontSize: 36,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.white : _ink,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '/ 5.0',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: isDark ? Colors.grey[400] : _muted,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Based on ${_localReviews.length} reviews',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isDark ? Colors.grey[400] : _muted,
-                    ),
-                  ),
-                ],
+              Text(
+                hasReviews ? avg.toStringAsFixed(1) : '—',
+                style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -1, height: 1, color: t.ink),
               ),
-              const Spacer(),
-              // Stars row
-              Row(
-                children: List.generate(5, (index) {
-                  final starVal = index + 1;
-                  return Icon(
-                    starVal <= avgRating.round() ? Icons.star_rounded : Icons.star_outline_rounded,
-                    color: starVal <= avgRating.round() ? Colors.amber : Colors.grey.shade400,
-                    size: 24,
-                  );
-                }),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _stars(t, avg, 18),
+                    const SizedBox(height: 2),
+                    Text(
+                      hasReviews
+                          ? 'From ${_localReviews.length} ${_localReviews.length == 1 ? 'student' : 'students'}'
+                          : 'No reviews yet',
+                      style: TextStyle(fontSize: 12, color: t.muted),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-
-        // Reviews List
+        const SizedBox(height: 4),
         if (!hasReviews)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
+            padding: const EdgeInsets.symmetric(vertical: 20),
             child: Text(
-              'No reviews yet. Be the first to rate this professor!',
+              'Be the first to say what this teacher is like.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                fontStyle: FontStyle.italic,
-                color: isDark ? Colors.grey[400] : _muted,
-              ),
+              style: TextStyle(fontSize: 13, color: t.muted),
             ),
           )
         else
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _localReviews.length,
-            separatorBuilder: (context, idx) => const SizedBox(height: 10),
-            itemBuilder: (context, idx) {
-              final review = _localReviews[idx];
-              return Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
+          for (var i = 0; i < _localReviews.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: t.border),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _localReviews[i].userName,
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: t.ink),
+                        ),
+                      ),
+                      _stars(t, _localReviews[i].rating, 14),
+                    ],
                   ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          review.userName,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white : _ink,
-                          ),
-                        ),
-                        const Spacer(),
-                        // Small stars indicator
-                        Row(
-                          children: List.generate(5, (i) {
-                            return Icon(
-                              i < review.rating.round() ? Icons.star_rounded : Icons.star_outline_rounded,
-                              color: i < review.rating.round() ? Colors.amber : Colors.grey.shade400,
-                              size: 14,
-                            );
-                          }),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      review.comment,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: isDark ? Colors.grey[300] : _ink.withValues(alpha: 0.9),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _formatDate(review.timestamp),
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: isDark ? Colors.grey[500] : _muted,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
+                  const SizedBox(height: 4),
+                  Text(_localReviews[i].comment, style: TextStyle(fontSize: 14, color: t.ink, height: 1.5)),
+                  const SizedBox(height: 4),
+                  Text(_formatDate(_localReviews[i].timestamp), style: TextStyle(fontSize: 12, color: t.faint)),
+                ],
+              ),
+            ),
+          ],
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final t = Tones.of(context);
+    final f = widget.faculty;
+    final hasExtension = f.extension.isNotEmpty && f.extension != '-';
 
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.9,
-      ),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(24),
-          topRight: Radius.circular(24),
+    final actions = <Widget>[
+      if (f.email.isNotEmpty)
+        FilledButton.icon(
+          onPressed: () => _launch(Uri(scheme: 'mailto', path: f.email), failure: 'No email app found on this phone.'),
+          icon: const Icon(Icons.mail_outline_rounded, size: 18),
+          label: const Text('Email'),
         ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 12),
-          // Pull Bar
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(2),
+      if (f.profileUrl.isNotEmpty)
+        OutlinedButton.icon(
+          onPressed: () => _launch(Uri.parse(f.profileUrl), mode: LaunchMode.externalApplication, failure: "Couldn't open the profile."),
+          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+          label: const Text('Profile'),
+        ),
+      if (f.linkedin.isNotEmpty)
+        OutlinedButton.icon(
+          onPressed: () => _launch(Uri.parse(f.linkedin), mode: LaunchMode.externalApplication, failure: "Couldn't open LinkedIn."),
+          icon: const Icon(Icons.link_rounded, size: 18),
+          label: const Text('LinkedIn'),
+        ),
+    ];
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(child: FacultyAvatar(faculty: f, size: 80)),
+            const SizedBox(height: 14),
+            Text(
+              f.name,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.5, color: t.ink),
             ),
-          ),
-          const SizedBox(height: 16),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+            const SizedBox(height: 2),
+            Text(f.designation, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: t.muted)),
+            if (f.hecApproved) ...[
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.verified_outlined, size: 15, color: t.success),
+                  const SizedBox(width: 4),
+                  Text('HEC approved supervisor', style: TextStyle(fontSize: 12, color: t.success)),
+                ],
+              ),
+            ],
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  for (var i = 0; i < actions.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(child: actions[i]),
+                  ],
+                ],
+              ),
+            ],
+            const SizedBox(height: 20),
+            Container(
+              decoration: BoxDecoration(
+                color: t.surface,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              clipBehavior: Clip.antiAlias,
               child: Column(
                 children: [
-                  // Large Avatar
-                  FacultyAvatar(faculty: widget.faculty, size: 96),
-                  const SizedBox(height: 16),
-
-                  // Name
-                  Text(
-                    widget.faculty.name,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : _ink,
-                    ),
+                  _infoRow(t, label: 'Department', value: f.department),
+                  Divider(height: 1, color: t.border),
+                  _infoRow(t, label: 'Campus', value: f.campus),
+                  Divider(height: 1, color: t.border),
+                  _infoRow(
+                    t,
+                    label: 'Email',
+                    value: f.email,
+                    trailing: Icons.copy_rounded,
+                    tooltip: 'Copy email',
+                    onTap: f.email.isEmpty
+                        ? null
+                        : () {
+                            Clipboard.setData(ClipboardData(text: f.email));
+                            _toast('Email copied');
+                          },
                   ),
-                  const SizedBox(height: 6),
-
-                  // Designation
-                  Text(
-                    widget.faculty.designation,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: isDark ? Colors.grey[300] : _muted,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // HEC Status Badge
-                  if (widget.faculty.hecApproved)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFD1FAE5),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.verified, color: Color(0xFF065F46), size: 16),
-                          SizedBox(width: 6),
-                          Text(
-                            'HEC Approved Supervisor',
-                            style: TextStyle(
-                              color: Color(0xFF065F46),
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 24),
-
-                  // Details List
-                  Container(
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF0F172A) : _flatBg,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isDark ? Colors.white.withValues(alpha: 0.05) : _flatBorder,
-                      ),
-                    ),
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: [
-                        _buildDetailRow(
-                          context,
-                          icon: Icons.business_outlined,
-                          label: 'Campus',
-                          value: widget.faculty.campus,
-                        ),
-                        const Divider(height: 24),
-                        _buildDetailRow(
-                          context,
-                          icon: Icons.school_outlined,
-                          label: 'Department',
-                          value: widget.faculty.department,
-                        ),
-                        const Divider(height: 24),
-                        _buildDetailRow(
-                          context,
-                          icon: Icons.mail_outline,
-                          label: 'Email',
-                          value: widget.faculty.email,
-                          trailing: IconButton(
-                            icon: const Icon(Icons.copy_rounded, size: 18),
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: widget.faculty.email));
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Email copied to clipboard'),
-                                  duration: Duration(seconds: 2),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        if (widget.faculty.extension.isNotEmpty && widget.faculty.extension != '-') ...[
-                          const Divider(height: 24),
-                          _buildDetailRow(
-                            context,
-                            icon: Icons.phone_in_talk_outlined,
-                            label: 'Extension',
-                            value: widget.faculty.extension,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-
-                  // Ratings & Reviews Section
-                  _buildReviewsSection(context),
-                  const SizedBox(height: 24),
-
-                  // Social & Profile Actions
-                  Row(
-                    children: [
-                      if (widget.faculty.profileUrl.isNotEmpty)
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: () => _launchURL(widget.faculty.profileUrl),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: _accent,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            icon: const Icon(Icons.language_rounded, size: 18),
-                            label: const Text('View Profile'),
-                          ),
-                        ),
-                      if (widget.faculty.profileUrl.isNotEmpty && widget.faculty.linkedin.isNotEmpty)
-                        const SizedBox(width: 12),
-                      if (widget.faculty.linkedin.isNotEmpty)
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: () => _launchURL(widget.faculty.linkedin),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF0A66C2), // LinkedIn Blue
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            icon: const Icon(Icons.link_rounded, size: 18),
-                            label: const Text('LinkedIn'),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Direct email button
-                  OutlinedButton.icon(
-                    onPressed: () => _launchEmail(widget.faculty.email),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                      side: const BorderSide(color: _accent),
-                      foregroundColor: _accent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    icon: const Icon(Icons.email_outlined, size: 18),
-                    label: const Text('Send Email'),
-                  ),
+                  if (hasExtension) ...[
+                    Divider(height: 1, color: t.border),
+                    _infoRow(t, label: 'Extension', value: f.extension),
+                  ],
                 ],
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 28),
+            _reviewsSection(t),
+          ],
+        ),
       ),
     );
   }

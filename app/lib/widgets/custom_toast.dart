@@ -1,92 +1,51 @@
 import 'package:flutter/material.dart';
+import 'package:app/theme/app_palette.dart';
 
+enum _ToastKind { success, error, warning }
+
+/// A small inverted pill: ink on Porcelain, pearl on Midnight.
 class CustomToast {
-  static void showSuccess(BuildContext context, String message) {
-    _show(
-      context,
-      message: message,
-      icon: Icons.check_circle_outline_rounded,
-      iconColor: const Color(0xFF10B981), // Emerald green
-    );
-  }
+  static void showSuccess(BuildContext context, String message) =>
+      _show(context, message, Icons.check_circle_outline_rounded, _ToastKind.success);
 
-  static void showError(BuildContext context, String message) {
-    _show(
-      context,
-      message: message,
-      icon: Icons.error_outline_rounded,
-      iconColor: const Color(0xFFEF4444), // Rose red
-    );
-  }
+  static void showError(BuildContext context, String message) =>
+      _show(context, message, Icons.error_outline_rounded, _ToastKind.error);
 
-  static void showWarning(BuildContext context, String message) {
-    _show(
-      context,
-      message: message,
-      icon: Icons.warning_amber_outlined,
-      iconColor: const Color(0xFFF59E0B), // Amber
-    );
-  }
+  static void showWarning(BuildContext context, String message) =>
+      _show(context, message, Icons.warning_amber_outlined, _ToastKind.warning);
 
-  static void _show(
-    BuildContext context, {
-    required String message,
-    required IconData icon,
-    required Color iconColor,
-  }) {
-    // Hide any currently showing snackbars to make the response instant
+  static void _show(BuildContext context, String message, IconData icon, _ToastKind kind) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? AppPalette.dText : AppPalette.lInk;
+    final fg = isDark ? AppPalette.dBg : AppPalette.lSurface;
+    // The surface is inverted, so status colors come from the opposite theme.
+    final iconColor = switch (kind) {
+      _ToastKind.success => isDark ? AppPalette.lSuccess : AppPalette.dSuccess,
+      _ToastKind.error => isDark ? AppPalette.lDanger : AppPalette.dDanger,
+      _ToastKind.warning => isDark ? AppPalette.lWarningDeep : AppPalette.dWarning,
+    };
+
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
         backgroundColor: Colors.transparent,
         elevation: 0,
-        margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        margin: const EdgeInsets.all(24),
         padding: EdgeInsets.zero,
         duration: const Duration(seconds: 3),
         content: Center(
           child: Container(
-            constraints: const BoxConstraints(maxWidth: 320),
-            decoration: BoxDecoration(
-              color: const Color(0xFF18181B), // Sleek neutral dark zinc
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: const Color(0xFF27272A), // Subtle border
-                width: 1.0,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.4),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
+            constraints: const BoxConstraints(maxWidth: 340),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(22)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: iconColor, size: 18),
+                const SizedBox(width: 10),
+                Flexible(child: Text(message, style: TextStyle(color: fg, fontSize: 13, height: 1.35))),
               ],
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    icon,
-                    color: iconColor,
-                    size: 16,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      message,
-                      style: const TextStyle(
-                        color: Color(0xFFFAFAFA),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
-                        letterSpacing: 0.1,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
             ),
           ),
         ),

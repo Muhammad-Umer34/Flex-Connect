@@ -3,7 +3,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'features/auth/credential_gate.dart';
 import 'services/telemetry_service.dart';
+import 'services/flex_watch_service.dart';
 import 'services/home_widget_service.dart';
+import 'theme/app_palette.dart';
+import 'theme/app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,6 +22,7 @@ void main() async {
   // Trigger telemetry logging for already logged in users in the background
   TelemetryService.recordLaunch();
   HomeWidgetService.updateNextClassWidget();
+  FlexWatch.init();
 
   runApp(
     const RestartWidget(
@@ -32,7 +36,24 @@ class FlexConnectApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const AppEntry();
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: AppEntry.themeNotifier,
+      builder: (context, currentMode, _) {
+        return MaterialApp(
+          navigatorKey: AppEntry.navigatorKey,
+          title: 'Flex Connect',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: currentMode,
+          builder: (context, child) {
+            AppPalette.isDarkNow = Theme.of(context).brightness == Brightness.dark;
+            return child!;
+          },
+          home: const AppEntry(),
+        );
+      },
+    );
   }
 }
 
@@ -53,6 +74,7 @@ class _RestartWidgetState extends State<RestartWidget> {
   Key key = UniqueKey();
 
   void restartApp() {
+    AppEntry.navigatorKey = GlobalKey<NavigatorState>();
     setState(() {
       key = UniqueKey();
     });

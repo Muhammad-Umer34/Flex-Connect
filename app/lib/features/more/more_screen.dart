@@ -1,7 +1,6 @@
+import 'package:app/services/flex_watch_service.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../services/marks_storage.dart';
-import '../../main.dart';
 import '../timetable/timetable_screen.dart';
 import '../timetable/today_timetable_screen.dart';
 import 'past_papers_screen.dart';
@@ -16,647 +15,502 @@ import 'feedback_screen.dart';
 import '../gpa/cgpa_roadmap_simulator_screen.dart';
 
 import '../auth/credential_gate.dart';
+import 'package:app/theme/app_palette.dart';
+import 'package:app/widgets/page_header.dart';
+
+/// Resolved colors for the active theme.
+class _Tones {
+  _Tones(bool d)
+      : ink = d ? AppPalette.dText : AppPalette.ink,
+        muted = d ? AppPalette.dMuted : AppPalette.muted,
+        faint = d ? AppPalette.dFaint : AppPalette.faint,
+        surface = d ? AppPalette.dSurface : AppPalette.surface,
+        fill = d ? AppPalette.dRaised : AppPalette.fill,
+        border = d ? AppPalette.dBorder : AppPalette.border,
+        danger = d ? AppPalette.dDanger : AppPalette.danger;
+
+  factory _Tones.of(BuildContext context) => _Tones(Theme.of(context).brightness == Brightness.dark);
+
+  final Color ink, muted, faint, surface, fill, border, danger;
+}
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
 
-  static const Color _ink = Color(0xFF0F172A); // Dark Slate
-  static const Color _muted = Color(0xFF6B7280); // Cool Gray
+  void _open(BuildContext context, Widget screen) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  }
 
-  Future<void> _showLogoutConfirmationDialog(BuildContext context) async {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
+  Future<void> _showLogoutConfirmationDialog(BuildContext context) {
+    final t = _Tones.of(context);
     return showDialog<void>(
       context: context,
-      barrierDismissible: true,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out and wipe this device?'),
+        content: Text(
+          'Your saved login, attendance, marks and transcript will be deleted from this phone. You can sync them again after you log back in.',
+          style: TextStyle(color: t.muted, fontSize: 14, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            style: TextButton.styleFrom(foregroundColor: t.muted),
+            child: const Text('Cancel'),
           ),
-          title: Row(
-            children: const [
-              Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 28),
-              SizedBox(width: 12),
-              Text(
-                'Logout & Reset App',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                ),
-              ),
-            ],
+          FilledButton(
+            onPressed: () async {
+              Navigator.of(dialogContext).pop();
+              await AppEntry.logoutAndReset(context);
+            },
+            style: FilledButton.styleFrom(
+              backgroundColor: t.danger,
+              foregroundColor: AppPalette.surface,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            ),
+            child: const Text('Log out and wipe'),
           ),
-          content: Text(
-            'Are you sure you want to logout? This will permanently delete all saved credentials, attendance, marks, and transcripts from this device.',
-            style: TextStyle(
-              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
-              fontSize: 14,
-              height: 1.5,
-            ),
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(
-                'Cancel',
-                style: TextStyle(
-                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                Navigator.of(dialogContext).pop();
-                
-                final preferences = await SharedPreferences.getInstance();
-                await preferences.clear();
-                MarksStorage.highlightedCoursesNotifier.value = [];
-                
-                if (context.mounted) {
-                  RestartWidget.restartApp(context);
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFEF4444),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              child: const Text(
-                'Logout & Wipe',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        );
-      },
+        ],
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-        foregroundColor: isDark ? Colors.white : _ink,
-        title: const Text(
-          'More Features',
-          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 22, letterSpacing: -0.5),
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        children: [
-          // Section: ACADEMIC UTILITIES
-          _buildCategoryHeader(context, 'Academic Utilities'),
-          _buildCategoryContainer(
-            isDark: isDark,
-            children: [
-              _buildModernTile(
-                context: context,
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+          children: [
+            const PageHeader(title: 'More'),
+            const SizedBox(height: 24),
+            const _GroupHeading('Study tools'),
+            _Group(children: [
+              _NavRow(
                 icon: Icons.schedule_rounded,
-                iconColor: const Color(0xFF2563EB),
-                title: "Today's Timetable",
-                subtitle: 'Live class timeline & daily schedule',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const TodayTimetableScreen()),
-                  );
-                },
-                showDivider: true,
+                title: "Today's classes",
+                subtitle: "What's on now and next",
+                onTap: () => _open(context, const TodayTimetableScreen()),
               ),
-
-              _buildModernTile(
-                context: context,
-                icon: Icons.calendar_month_rounded,
-                iconColor: const Color(0xFF4F46E5),
-                title: 'Timetable Generator',
-                subtitle: 'Upload and filter classes easily',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const TimetableScreen()),
-                  );
-                },
-                showDivider: true,
+              _NavRow(
+                icon: Icons.calendar_view_week_rounded,
+                title: 'Weekly timetable',
+                subtitle: 'Load your timetable and customise courses',
+                onTap: () => _open(context, const TimetableScreen()),
               ),
-
-              _buildModernTile(
-                context: context,
+              _NavRow(
                 icon: Icons.event_note_rounded,
-                iconColor: const Color(0xFF059669),
-                title: 'Datesheet Generator',
-                subtitle: 'Generate customized exam schedule',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const DatesheetScreen()),
-                  );
-                },
-                showDivider: true,
+                title: 'Exam datesheet',
+                subtitle: 'Your exam dates and times',
+                onTap: () => _open(context, const DatesheetScreen()),
               ),
-              _buildModernTile(
-                context: context,
-                icon: Icons.calculate_rounded,
-                iconColor: const Color(0xFFD97706),
-                title: 'Grading Calculator',
-                subtitle: 'NUCES Absolute Grading Scheme tool',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const AbsoluteGradingCalculatorScreen()),
-                  );
-                },
-                showDivider: true,
+              _NavRow(
+                icon: Icons.calculate_outlined,
+                title: 'Absolute grade calculator',
+                subtitle: 'Turn a percentage into a grade',
+                onTap: () => _open(context, const AbsoluteGradingCalculatorScreen()),
               ),
-              _buildModernTile(
-                context: context,
-                icon: Icons.analytics_rounded,
-                iconColor: const Color(0xFF0D9488),
-                title: 'Relative Calculator',
-                subtitle: 'Mean Average relative grading mapping',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const RelativeGradingCalculatorScreen()),
-                  );
-                },
-                showDivider: true,
+              _NavRow(
+                icon: Icons.stacked_bar_chart_rounded,
+                title: 'Relative grade calculator',
+                subtitle: 'Estimate a grade from the class average',
+                onTap: () => _open(context, const RelativeGradingCalculatorScreen()),
               ),
-              _buildModernTile(
-                context: context,
+              _NavRow(
                 icon: Icons.auto_graph_rounded,
-                iconColor: const Color(0xFF2563EB),
-                title: 'Graduation CGPA Simulator',
-                subtitle: 'Simulate target SGPA needed for remaining semesters',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const CgpaRoadmapSimulatorScreen()),
-                  );
-                },
-                showDivider: false,
+                title: 'Graduation CGPA planner',
+                subtitle: 'The SGPA you need each remaining semester',
+                onTap: () => _open(context, const CgpaRoadmapSimulatorScreen()),
               ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-
-          // Section: CAMPUS RESOURCES
-          _buildCategoryHeader(context, 'Campus Resources'),
-          _buildCategoryContainer(
-            isDark: isDark,
-            children: [
-              _buildModernTile(
-                context: context,
-                icon: Icons.menu_book_rounded,
-                iconColor: const Color(0xFF7C3AED),
-                title: 'Past Papers & Resources',
-                subtitle: 'Drive archives for exams & assignments',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const PastPapersScreen()),
-                  );
-                },
-                showDivider: true,
+            ]),
+            const SizedBox(height: 28),
+            const _GroupHeading('Campus'),
+            _Group(children: [
+              _NavRow(
+                icon: Icons.menu_book_outlined,
+                title: 'Past papers',
+                subtitle: 'Old exams and assignments by course',
+                onTap: () => _open(context, const PastPapersScreen()),
               ),
-              _buildModernTile(
-                context: context,
-                icon: Icons.assignment_turned_in_rounded,
-                iconColor: const Color(0xFFEF4444),
-                title: 'Exam Rechecking Schedule',
-                subtitle: 'Paper showing and rechecking deadlines',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const RecheckingScheduleScreen()),
-                  );
-                },
-                showDivider: true,
+              _NavRow(
+                icon: Icons.fact_check_outlined,
+                title: 'Rechecking schedule',
+                subtitle: 'Paper viewing and rechecking deadlines',
+                onTap: () => _open(context, const RecheckingScheduleScreen()),
               ),
-              _buildModernTile(
-                context: context,
-                icon: Icons.people_alt_rounded,
-                iconColor: const Color(0xFF0284C7),
-                title: 'Faculty Review',
-                subtitle: 'Search faculty profile directory',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const FacultyReviewScreen()),
-                  );
-                },
-                showDivider: true,
+              _NavRow(
+                icon: Icons.people_alt_outlined,
+                title: 'Faculty reviews',
+                subtitle: 'Read and write reviews of teachers',
+                onTap: () => _open(context, const FacultyReviewScreen()),
               ),
-              _buildModernTile(
-                context: context,
-                icon: Icons.location_on_rounded,
-                iconColor: const Color(0xFFEA580C),
-                title: 'Faculty Timetable Tracker',
-                subtitle: 'Find teachers and check their current status',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const FacultyTimetableScreen()),
-                  );
-                },
-                showDivider: true,
+              _NavRow(
+                icon: Icons.person_search_outlined,
+                title: 'Find a teacher',
+                subtitle: "See where a teacher is right now",
+                onTap: () => _open(context, const FacultyTimetableScreen()),
               ),
-              _buildModernTile(
-                context: context,
-                icon: Icons.meeting_room_rounded,
-                iconColor: const Color(0xFF10B981),
-                title: 'Free Room Finder',
-                subtitle: 'Find empty classrooms and study spaces',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const FreeRoomFinderScreen()),
-                  );
-                },
-                showDivider: false,
+              _NavRow(
+                icon: Icons.meeting_room_outlined,
+                title: 'Free rooms',
+                subtitle: 'Empty classrooms to study in',
+                onTap: () => _open(context, const FreeRoomFinderScreen()),
               ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-
-          // Section: APP & SUPPORT
-          _buildCategoryHeader(context, 'App Settings & Support'),
-          _buildCategoryContainer(
-            isDark: isDark,
-            children: [
-              _buildModernTile(
-                context: context,
-                icon: Icons.feedback_rounded,
-                iconColor: const Color(0xFFE11D48),
-                title: 'Send Feedback',
-                subtitle: 'Report issues or suggest enhancements',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const FeedbackScreen()),
-                  );
-                },
-                showDivider: true,
+            ]),
+            const SizedBox(height: 28),
+            const _GroupHeading('App'),
+            _Group(children: [
+              const _ThemeRow(),
+              const _AutoSyncRow(),
+              const _DailyCheckRow(),
+              _NavRow(
+                icon: Icons.chat_bubble_outline_rounded,
+                title: 'Send feedback',
+                subtitle: 'Report a problem or suggest an idea',
+                onTap: () => _open(context, const FeedbackScreen()),
               ),
-              _buildAutoSyncSettingTile(context, isDark: isDark),
-              _buildThemeSettingTile(context, isDark: isDark),
-              _buildModernTile(
-                context: context,
+            ]),
+            const SizedBox(height: 16),
+            _Group(children: [
+              _NavRow(
                 icon: Icons.logout_rounded,
-                iconColor: const Color(0xFFEF4444),
-                title: 'Logout & Reset App',
-                subtitle: 'Wipe all cached university details',
+                title: 'Log out',
+                subtitle: 'Removes all your data from this phone',
+                destructive: true,
                 onTap: () => _showLogoutConfirmationDialog(context),
-                isDestructive: true,
-                showDivider: false,
               ),
-            ],
-          ),
-
-          const SizedBox(height: 32),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildThemeSettingTile(BuildContext context, {required bool isDark}) {
-    return _buildModernTile(
-      context: context,
-      icon: Icons.palette_rounded,
-      iconColor: const Color(0xFF8B5CF6),
-      title: 'App Theme',
-      subtitle: 'Change appearance (System, Light, Dark)',
-      onTap: () => _showThemeSelectionDialog(context),
-      showDivider: true,
-    );
-  }
-
-  Future<void> _showThemeSelectionDialog(BuildContext context) async {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (BuildContext dialogContext) {
-        return ValueListenableBuilder<ThemeMode>(
-          valueListenable: AppEntry.themeNotifier,
-          builder: (context, currentMode, _) {
-            return AlertDialog(
-              backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              title: const Text(
-                'Choose Theme',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                ),
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildThemeOptionTile(dialogContext, 'System Default', ThemeMode.system, isDark),
-                  _buildThemeOptionTile(dialogContext, 'Light Mode', ThemeMode.light, isDark),
-                  _buildThemeOptionTile(dialogContext, 'Dark Mode', ThemeMode.dark, isDark),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildThemeOptionTile(BuildContext context, String title, ThemeMode mode, bool isDark) {
-    final currentMode = AppEntry.themeNotifier.value;
-    final isSelected = currentMode == mode;
-
-    return ListTile(
-      title: Text(
-        title,
-        style: TextStyle(
-          color: isDark ? Colors.white : const Color(0xFF0F172A),
-          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ]),
+          ],
         ),
       ),
-      subtitle: mode == ThemeMode.system
-          ? const Text(
-              'Matches your device light/dark appearance',
-              style: TextStyle(fontSize: 11, color: _muted),
-            )
-          : null,
-      trailing: isSelected
-          ? const Icon(Icons.check_circle_rounded, color: Color(0xFF2563EB))
-          : null,
-      onTap: () async {
-        Navigator.of(context).pop();
-
-        final prefs = await SharedPreferences.getInstance();
-        String themeStr = 'system';
-        if (mode == ThemeMode.light) {
-          themeStr = 'light';
-        } else if (mode == ThemeMode.dark) {
-          themeStr = 'dark';
-        }
-        await prefs.setString('app_theme', themeStr);
-
-        AppEntry.themeNotifier.value = mode;
-      },
     );
   }
+}
 
-  Widget _buildAutoSyncSettingTile(BuildContext context, {required bool isDark}) {
-    return StatefulBuilder(
-      builder: (context, setState) {
-        return FutureBuilder<SharedPreferences>(
-          future: SharedPreferences.getInstance(),
-          builder: (context, snapshot) {
-            final prefs = snapshot.data;
-            final isAutoSyncEnabled = prefs?.getBool('auto_sync_on_launch') ?? false;
+class _GroupHeading extends StatelessWidget {
+  const _GroupHeading(this.title);
 
-            return Column(
-              children: [
-                Material(
-                  color: Colors.transparent,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF2563EB).withValues(alpha: 0.12)
-                                : const Color(0xFF2563EB).withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Center(
-                            child: Icon(
-                              Icons.autorenew_rounded,
-                              color: Color(0xFF2563EB),
-                              size: 20,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Auto-sync on Launch',
-                                style: TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                  letterSpacing: -0.2,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Sync portal automatically on app open',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280),
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Switch.adaptive(
-                          value: isAutoSyncEnabled,
-                          activeColor: const Color(0xFF2563EB),
-                          onChanged: (value) async {
-                            if (prefs != null) {
-                              await prefs.setBool('auto_sync_on_launch', value);
-                              setState(() {});
-                            }
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 68),
-                  child: Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF1F5F9),
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
+  final String title;
 
-  Widget _buildCategoryHeader(BuildContext context, String title) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+  @override
+  Widget build(BuildContext context) {
+    final t = _Tones.of(context);
     return Padding(
-      padding: const EdgeInsets.only(left: 8, bottom: 8),
-      child: Text(
-        title.toUpperCase(),
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.bold,
-          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-          letterSpacing: 1.2,
-        ),
-      ),
+      padding: const EdgeInsets.only(left: 4, bottom: 10),
+      child: Text(title, style: TextStyle(color: t.muted, fontSize: 13, fontWeight: FontWeight.w500)),
     );
   }
+}
 
-  Widget _buildCategoryContainer({
-    required bool isDark,
-    required List<Widget> children,
-  }) {
+/// A bordered sheet whose rows are separated by hairlines.
+class _Group extends StatelessWidget {
+  const _Group({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _Tones.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFE2E8F0),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.08 : 0.015),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: t.surface,
+        borderRadius: BorderRadius.circular(22),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
-        children: children,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: t.border, indent: 64),
+            children[i],
+          ],
+        ],
       ),
     );
   }
+}
 
-  Widget _buildModernTile({
-    required BuildContext context,
-    required IconData icon,
-    required Color iconColor,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-    required bool showDivider,
-    bool isDestructive = false,
-  }) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+class _IconTile extends StatelessWidget {
+  const _IconTile(this.icon, {this.color});
 
-    final Color textPrimary = isDestructive
-        ? (isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626))
-        : (isDark ? Colors.white : _ink);
-    
-    final Color textSecondary = isDestructive
-        ? (isDark ? const Color(0xFFFECACA).withValues(alpha: 0.7) : const Color(0xFFEF4444).withValues(alpha: 0.8))
-        : (isDark ? const Color(0xFF94A3B8) : _muted);
+  final IconData icon;
+  final Color? color;
 
-    return Column(
-      children: [
-        Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(16),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
+  @override
+  Widget build(BuildContext context) {
+    final t = _Tones.of(context);
+    return Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(color: t.fill, borderRadius: BorderRadius.circular(14)),
+      child: Icon(icon, size: 18, color: color ?? t.ink),
+    );
+  }
+}
+
+class _NavRow extends StatelessWidget {
+  const _NavRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.destructive = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _Tones.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        child: Row(
+          children: [
+            _IconTile(icon, color: destructive ? t.danger : null),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: isDestructive
-                          ? (isDark ? const Color(0xFF7F1D1D).withValues(alpha: 0.3) : const Color(0xFFFEE2E2))
-                          : (isDark ? iconColor.withValues(alpha: 0.12) : iconColor.withValues(alpha: 0.08)),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Center(
-                      child: Icon(
-                        icon,
-                        color: isDestructive
-                            ? (isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626))
-                            : iconColor,
-                        size: 20,
-                      ),
-                    ),
+                  Text(
+                    title,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: destructive ? t.danger : t.ink),
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                            color: textPrimary,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: textSecondary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
+                  const SizedBox(height: 1),
+                  Text(
+                    subtitle,
+                    style: TextStyle(fontSize: 12, color: t.muted),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  if (!isDestructive) ...[
-                    const SizedBox(width: 8),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1),
-                      size: 20,
-                    ),
-                  ],
                 ],
               ),
             ),
-          ),
+            if (!destructive) Icon(Icons.chevron_right_rounded, size: 20, color: t.faint),
+          ],
         ),
-        if (showDivider)
+      ),
+    );
+  }
+}
+
+class _ThemeRow extends StatelessWidget {
+  const _ThemeRow();
+
+  Future<void> _set(ThemeMode mode) async {
+    AppEntry.themeNotifier.value = mode;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('app_theme', switch (mode) {
+      ThemeMode.light => 'light',
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _Tones.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const _IconTile(Icons.contrast_rounded),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Appearance', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
+                    const SizedBox(height: 1),
+                    Text('Porcelain in light, Midnight in dark', style: TextStyle(fontSize: 12, color: t.muted)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Padding(
-            padding: const EdgeInsets.only(left: 68),
-            child: Divider(
-              height: 1,
-              thickness: 1,
-              color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF1F5F9),
+            padding: const EdgeInsets.only(left: 48),
+            child: ValueListenableBuilder<ThemeMode>(
+              valueListenable: AppEntry.themeNotifier,
+              builder: (context, current, _) {
+                Widget option(String label, ThemeMode mode) {
+                  final selected = current == mode;
+                  return Expanded(
+                    child: Semantics(
+                      selected: selected,
+                      button: true,
+                      child: InkWell(
+                        onTap: () => _set(mode),
+                        borderRadius: BorderRadius.circular(12),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          decoration: BoxDecoration(
+                            color: selected ? t.surface : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            label,
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: selected ? t.ink : t.muted),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                return Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: t.fill,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      option('System', ThemeMode.system),
+                      option('Light', ThemeMode.light),
+                      option('Dark', ThemeMode.dark),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
-      ],
+        ],
+      ),
+    );
+  }
+}
+
+class _AutoSyncRow extends StatefulWidget {
+  const _AutoSyncRow();
+
+  @override
+  State<_AutoSyncRow> createState() => _AutoSyncRowState();
+}
+
+class _AutoSyncRowState extends State<_AutoSyncRow> {
+  bool? _enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((prefs) {
+      if (mounted) setState(() => _enabled = prefs.getBool('auto_sync_on_launch') ?? false);
+    });
+  }
+
+  Future<void> _toggle(bool value) async {
+    setState(() => _enabled = value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('auto_sync_on_launch', value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _Tones.of(context);
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+        child: Row(
+          children: [
+            const _IconTile(Icons.autorenew_rounded),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Sync when the app opens', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
+                  const SizedBox(height: 1),
+                  Text('Fetch the latest from the portal on launch', style: TextStyle(fontSize: 12, color: t.muted)),
+                ],
+              ),
+            ),
+            Switch.adaptive(value: _enabled ?? false, onChanged: _enabled == null ? null : _toggle),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DailyCheckRow extends StatefulWidget {
+  const _DailyCheckRow();
+
+  @override
+  State<_DailyCheckRow> createState() => _DailyCheckRowState();
+}
+
+class _DailyCheckRowState extends State<_DailyCheckRow> {
+  TimeOfDay? _time;
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FlexWatch.time().then((t) {
+      if (mounted) setState(() { _time = t; _loaded = true; });
+    });
+  }
+
+  Future<void> _pick() async {
+    final t = await showTimePicker(
+      context: context,
+      initialTime: _time ?? const TimeOfDay(hour: 20, minute: 0),
+      helpText: 'Check Flex every day at',
+    );
+    if (t == null) return;
+    await FlexWatch.setTime(t);
+    if (mounted) setState(() => _time = t);
+  }
+
+  Future<void> _turnOff() async {
+    await FlexWatch.setTime(null);
+    if (mounted) setState(() => _time = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _Tones.of(context);
+    final on = _time != null;
+    return MergeSemantics(
+      child: InkWell(
+        onTap: _loaded ? _pick : null,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+          child: Row(
+            children: [
+              const _IconTile(Icons.notifications_active_outlined),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Check for new marks', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
+                    const SizedBox(height: 1),
+                    Text(
+                      on ? 'Every day around ${_time!.format(context)}. Tap to change' : 'Get a notification when marks or attendance change',
+                      style: TextStyle(fontSize: 12, color: t.muted),
+                    ),
+                  ],
+                ),
+              ),
+              Switch.adaptive(value: on, onChanged: !_loaded ? null : (v) => v ? _pick() : _turnOff()),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

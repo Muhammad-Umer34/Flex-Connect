@@ -307,4 +307,175 @@ class MarksSnapshot {
       capturedAt: capturedAt,
     );
   }
+
+  factory MarksSnapshot.mockData() {
+    return MarksSnapshot(
+      semester: const MarksSemester(id: 'spring_2026', name: 'Spring 2026'),
+      capturedAt: DateTime.now(),
+      courses: [
+        MarksCourse(
+          paneId: 'cs2005',
+          courseCode: 'Database Systems - Lab',
+          courseTitle: 'Database Systems - Lab',
+          heading: 'BCS-4B1',
+          sections: [
+            MarksSection(
+              sectionName: 'Lab Work',
+              itemLabel: 'Lab Work #',
+              rows: List.generate(
+                13,
+                (i) => MarksRow(
+                  itemNo: '${i + 1}',
+                  weightage: '1.92',
+                  obtained: i == 4 ? '9' : (i == 5 ? '9.5' : (i == 10 ? '8.5' : '10')),
+                  total: '10',
+                  average: (9.1 + (i % 5) * 0.15).toStringAsFixed(2),
+                  stdDev: '',
+                  minimum: i == 4 ? '2' : '0',
+                  maximum: '10',
+                ),
+              ),
+            ),
+            MarksSection(
+              sectionName: 'Mid Term',
+              itemLabel: 'Mid Term Exam',
+              rows: const [
+                MarksRow(
+                  itemNo: '1',
+                  weightage: '25.0',
+                  obtained: '43.5',
+                  total: '50',
+                  average: '38.20',
+                  stdDev: '',
+                  minimum: '15',
+                  maximum: '49',
+                ),
+              ],
+            ),
+            MarksSection(
+              sectionName: 'Final Exam',
+              itemLabel: 'Final Exam',
+              rows: const [
+                MarksRow(
+                  itemNo: '1',
+                  weightage: '50.0',
+                  obtained: '78.5',
+                  total: '100',
+                  average: '71.40',
+                  stdDev: '',
+                  minimum: '25',
+                  maximum: '95',
+                ),
+              ],
+            ),
+          ],
+        ),
+        MarksCourse(
+          paneId: 'cs2006',
+          courseCode: 'Computer Networks',
+          courseTitle: 'Computer Networks',
+          heading: 'BCS-4A',
+          sections: [
+            MarksSection(
+              sectionName: 'Assignments',
+              itemLabel: 'Assignment #',
+              rows: const [
+                MarksRow(itemNo: '1', weightage: '5.0', obtained: '10', total: '10', average: '8.4', stdDev: '', minimum: '3', maximum: '10'),
+                MarksRow(itemNo: '2', weightage: '5.0', obtained: '9.5', total: '10', average: '7.9', stdDev: '', minimum: '0', maximum: '10'),
+              ],
+            ),
+            MarksSection(
+              sectionName: 'Quizzes',
+              itemLabel: 'Quiz #',
+              rows: const [
+                MarksRow(itemNo: '1', weightage: '5.0', obtained: '8.5', total: '10', average: '7.1', stdDev: '', minimum: '2', maximum: '10'),
+                MarksRow(itemNo: '2', weightage: '5.0', obtained: '10', total: '10', average: '8.0', stdDev: '', minimum: '1', maximum: '10'),
+              ],
+            ),
+            MarksSection(
+              sectionName: 'Mid Term',
+              itemLabel: 'Mid Term Exam',
+              rows: const [
+                MarksRow(itemNo: '1', weightage: '35.0', obtained: '85', total: '100', average: '74.5', stdDev: '', minimum: '30', maximum: '98'),
+              ],
+            ),
+            MarksSection(
+              sectionName: 'Final Exam',
+              itemLabel: 'Final Exam',
+              rows: const [
+                MarksRow(itemNo: '1', weightage: '50.0', obtained: '88', total: '100', average: '79.0', stdDev: '', minimum: '40', maximum: '96'),
+              ],
+            ),
+          ],
+        ),
+        MarksCourse(
+          paneId: 'cs2007',
+          courseCode: 'Design & Analysis of Algorithms',
+          courseTitle: 'Design & Analysis of Algorithms',
+          heading: 'BCS-4B',
+          sections: [
+            MarksSection(
+              sectionName: 'Quizzes',
+              itemLabel: 'Quiz #',
+              rows: const [
+                MarksRow(itemNo: '1', weightage: '5.0', obtained: '8.0', total: '10', average: '6.8', stdDev: '', minimum: '0', maximum: '10'),
+                MarksRow(itemNo: '2', weightage: '5.0', obtained: '9.0', total: '10', average: '7.2', stdDev: '', minimum: '1', maximum: '10'),
+              ],
+            ),
+            MarksSection(
+              sectionName: 'Assignments',
+              itemLabel: 'Assignment #',
+              rows: const [
+                MarksRow(itemNo: '1', weightage: '10.0', obtained: '19.0', total: '20', average: '15.5', stdDev: '', minimum: '5', maximum: '20'),
+              ],
+            ),
+            MarksSection(
+              sectionName: 'Mid Term',
+              itemLabel: 'Mid Term Exam',
+              rows: const [
+                MarksRow(itemNo: '1', weightage: '35.0', obtained: '72.0', total: '100', average: '68.0', stdDev: '', minimum: '25', maximum: '92'),
+              ],
+            ),
+            MarksSection(
+              sectionName: 'Final Exam',
+              itemLabel: 'Final Exam',
+              rows: const [
+                MarksRow(itemNo: '1', weightage: '50.0', obtained: '76.0', total: '100', average: '71.5', stdDev: '', minimum: '30', maximum: '94'),
+              ],
+            ),
+          ],
+        ),
+        MarksCourse(
+          paneId: 'cs2008',
+          courseCode: 'Software Engineering',
+          courseTitle: 'Software Engineering',
+          heading: 'BCS-4A',
+          sections: [
+            MarksSection(
+              sectionName: 'Project',
+              itemLabel: 'Sprint #',
+              rows: const [
+                MarksRow(itemNo: '1', weightage: '10.0', obtained: '19.0', total: '20', average: '16.2', stdDev: '', minimum: '8', maximum: '20'),
+                MarksRow(itemNo: '2', weightage: '10.0', obtained: '18.5', total: '20', average: '15.8', stdDev: '', minimum: '7', maximum: '20'),
+              ],
+            ),
+            MarksSection(
+              sectionName: 'Mid Term',
+              itemLabel: 'Mid Term Exam',
+              rows: const [
+                MarksRow(itemNo: '1', weightage: '30.0', obtained: '84.0', total: '100', average: '76.0', stdDev: '', minimum: '40', maximum: '95'),
+              ],
+            ),
+            MarksSection(
+              sectionName: 'Final Exam',
+              itemLabel: 'Final Exam',
+              rows: const [
+                MarksRow(itemNo: '1', weightage: '50.0', obtained: '89.0', total: '100', average: '78.5', stdDev: '', minimum: '45', maximum: '98'),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../models/faculty.dart';
 import '../../../models/faculty_review.dart';
+import 'package:app/theme/tones.dart';
 
 class FacultyReviewFormDialog extends StatefulWidget {
   const FacultyReviewFormDialog({
@@ -21,10 +22,9 @@ class _FacultyReviewFormDialogState extends State<FacultyReviewFormDialog> {
   final nameController = TextEditingController();
   final commentController = TextEditingController();
   bool isSubmitting = false;
+  String? _commentError;
 
-  static const Color _ink = Color(0xFF0F172A);
-  static const Color _muted = Color(0xFF6B7280);
-  static const Color _accent = Color(0xFF2563EB);
+  static const _ratingWords = ['Poor', 'Below average', 'Okay', 'Good', 'Excellent'];
 
   @override
   void dispose() {
@@ -33,74 +33,94 @@ class _FacultyReviewFormDialogState extends State<FacultyReviewFormDialog> {
     super.dispose();
   }
 
+  Future<void> _submit() async {
+    final comment = commentController.text.trim();
+    if (comment.isEmpty) {
+      setState(() => _commentError = 'Write a few words about this teacher.');
+      return;
+    }
+
+    final name = nameController.text.trim().isNotEmpty ? nameController.text.trim() : 'Anonymous student';
+    final review = FacultyReview(
+      rating: selectedRating,
+      comment: comment,
+      userName: name,
+      timestamp: DateTime.now(),
+    );
+
+    setState(() => isSubmitting = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
+    try {
+      await widget.onSubmitReview(review);
+      if (mounted) navigator.pop();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => isSubmitting = false);
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't post your review. Check your connection and try again.")),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final t = Tones.of(context);
 
     return AlertDialog(
-      backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-      title: Text(
-        'Rate ${widget.faculty.name}',
-        style: TextStyle(
-          color: isDark ? Colors.white : _ink,
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
+      title: Text('Review ${widget.faculty.name}', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: t.ink)),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Stars Selector
-            Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: List.generate(5, (index) {
-                  final starVal = index + 1.0;
-                  return IconButton(
-                    onPressed: () {
-                      setState(() {
-                        selectedRating = starVal;
-                      });
-                    },
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 1; i <= 5; i++)
+                  IconButton(
+                    tooltip: '$i of 5, ${_ratingWords[i - 1].toLowerCase()}',
+                    onPressed: () => setState(() => selectedRating = i.toDouble()),
                     icon: Icon(
-                      starVal <= selectedRating ? Icons.star_rounded : Icons.star_outline_rounded,
-                      color: starVal <= selectedRating ? Colors.amber : Colors.grey.shade400,
-                      size: 36,
+                      i <= selectedRating ? Icons.star_rounded : Icons.star_outline_rounded,
+                      color: i <= selectedRating ? t.warning : t.faint,
+                      size: 34,
                     ),
-                  );
-                }),
-              ),
+                  ),
+              ],
+            ),
+            Text(
+              _ratingWords[selectedRating.round() - 1],
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: t.muted),
             ),
             const SizedBox(height: 16),
-
-            // Name Input
             TextField(
-              controller: nameController,
-              style: TextStyle(color: isDark ? Colors.white : _ink),
+              controller: commentController,
+              style: TextStyle(color: t.ink),
+              maxLines: 4,
+              textCapitalization: TextCapitalization.sentences,
+              onChanged: (_) {
+                if (_commentError != null) setState(() => _commentError = null);
+              },
               decoration: InputDecoration(
-                labelText: 'Your Name (Optional)',
-                labelStyle: const TextStyle(color: _accent, fontSize: 12),
-                hintText: 'Anonymous Student',
-                hintStyle: TextStyle(color: isDark ? Colors.grey[500] : _muted, fontSize: 12),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                labelText: 'Your review',
+                fillColor: t.well,
+                hintText: 'How do they teach, mark and help outside class?',
+                errorText: _commentError,
+                alignLabelWithHint: true,
               ),
             ),
             const SizedBox(height: 12),
-
-            // Comment Input
             TextField(
-              controller: commentController,
-              style: TextStyle(color: isDark ? Colors.white : _ink),
-              maxLines: 3,
+              controller: nameController,
+              style: TextStyle(color: t.ink),
+              textCapitalization: TextCapitalization.words,
               decoration: InputDecoration(
-                labelText: 'Comment',
-                labelStyle: const TextStyle(color: _accent, fontSize: 12),
-                hintText: 'Share your experience with this professor...',
-                hintStyle: TextStyle(color: isDark ? Colors.grey[500] : _muted, fontSize: 12),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                labelText: 'Your name (optional)',
+                fillColor: t.well,
+                hintText: 'Leave blank to post anonymously',
               ),
             ),
           ],
@@ -108,70 +128,16 @@ class _FacultyReviewFormDialogState extends State<FacultyReviewFormDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+          onPressed: isSubmitting ? null : () => Navigator.pop(context),
+          style: TextButton.styleFrom(foregroundColor: t.muted),
+          child: const Text('Cancel'),
         ),
-        ElevatedButton(
-          onPressed: isSubmitting
-              ? null
-              : () async {
-                  final comment = commentController.text.trim();
-                  if (comment.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Please enter a comment')),
-                    );
-                    return;
-                  }
-
-                  final name = nameController.text.trim().isNotEmpty
-                      ? nameController.text.trim()
-                      : 'Anonymous Student';
-
-                  final review = FacultyReview(
-                    rating: selectedRating,
-                    comment: comment,
-                    userName: name,
-                    timestamp: DateTime.now(),
-                  );
-
-                  setState(() {
-                    isSubmitting = true;
-                  });
-
-                  final messenger = ScaffoldMessenger.of(context);
-                  final navigator = Navigator.of(context);
-
-                  try {
-                    await widget.onSubmitReview(review);
-                    if (mounted) {
-                      navigator.pop();
-                    }
-                  } catch (e) {
-                    setState(() {
-                      isSubmitting = false;
-                    });
-                    if (mounted) {
-                      messenger.showSnackBar(
-                        SnackBar(content: Text('Failed to submit review: $e')),
-                      );
-                    }
-                  }
-                },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _accent,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          ),
+        FilledButton(
+          onPressed: isSubmitting ? null : _submit,
+          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12)),
           child: isSubmitting
-              ? const SizedBox(
-                  height: 20,
-                  width: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                  ),
-                )
-              : const Text('Submit', style: TextStyle(fontWeight: FontWeight.bold)),
+              ? SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: t.onAccent))
+              : const Text('Post review'),
         ),
       ],
     );

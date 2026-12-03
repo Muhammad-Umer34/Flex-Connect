@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api_service.dart';
 import '../../widgets/custom_toast.dart';
+import 'package:app/theme/tones.dart';
 
 class FeedbackScreen extends StatefulWidget {
   const FeedbackScreen({super.key});
@@ -22,9 +23,6 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   bool _isLoading = false;
   bool _isPreloading = true;
 
-  static const Color _accent = Color(0xFF2563EB); // Royal Blue
-  static const Color _ink = Color(0xFF0F172A); // Dark Slate
-  static const Color _muted = Color(0xFF6B7280); // Cool Gray
 
   final List<String> _categories = [
     'Suggestion',
@@ -78,12 +76,14 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
         } catch (_) {}
       }
 
+      if (!mounted) return;
       setState(() {
         if (name != null) _nameController.text = name.trim();
         if (rollNumber != null) _rollNumberController.text = rollNumber.trim();
         _isPreloading = false;
       });
     } catch (_) {
+      if (!mounted) return;
       setState(() {
         _isPreloading = false;
       });
@@ -112,11 +112,10 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       message: message,
     );
 
+    if (!mounted) return;
     setState(() {
       _isLoading = false;
     });
-
-    if (!mounted) return;
 
     if (result['success']) {
       final emailSent = result['emailSent'] ?? true;
@@ -131,76 +130,29 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       context: context,
       barrierDismissible: false,
       builder: (context) {
-        final theme = Theme.of(context);
-        final isDark = theme.brightness == Brightness.dark;
-
+        final t = Tones.of(context);
         return AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+          icon: Icon(emailSent ? Icons.check_circle_outline_rounded : Icons.info_outline_rounded, size: 36, color: emailSent ? t.success : t.warning),
+          title: Text(emailSent ? 'Thanks for the feedback' : 'Feedback saved', textAlign: TextAlign.center),
+          content: Text(
+            emailSent
+                ? "It's on its way to the Flex Connect team. If you left an email, we'll reply there."
+                : 'We saved your feedback, but the email to the team didn\'t send. $serverMessage',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: t.muted, height: 1.5),
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: emailSent ? const Color(0xFFECFDF5) : const Color(0xFFFEF3C7),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  emailSent ? Icons.check_circle_rounded : Icons.info_outline_rounded,
-                  color: emailSent ? const Color(0xFF059669) : const Color(0xFFD97706),
-                  size: 48,
-                ),
+          actions: [
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  Navigator.pop(context);
+                },
+                child: const Text('Done'),
               ),
-              const SizedBox(height: 24),
-              Text(
-                emailSent ? 'Thank You!' : 'Submitted to Server',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : _ink,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                emailSent 
-                    ? 'Your feedback has been successfully emailed to flexconnect03@gmail.com. We appreciate your suggestions!'
-                    : 'Your feedback was successfully saved on the server! Note: $serverMessage',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: isDark ? Colors.grey[300] : const Color(0xFF475569),
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _accent,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: () {
-                    Navigator.pop(context); // Pop dialog
-                    Navigator.pop(context); // Return to More screen
-                  },
-                  child: const Text(
-                    'Close',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     );
@@ -212,328 +164,128 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final t = Tones.of(context);
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-      body: SafeArea(
-        bottom: false,
-        child: _isPreloading
-            ? const Center(child: CircularProgressIndicator(color: _accent))
-            : SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Header with back button
-                      Row(
-                        children: [
-                          GestureDetector(
-                            onTap: () => Navigator.pop(context),
-                            child: Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                                  width: 1,
-                                ),
-                              ),
-                              child: Icon(
-                                Icons.arrow_back_rounded,
-                                color: isDark ? Colors.white : _ink,
-                                size: 16,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEFF6FF),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: const Color(0xFFBFDBFE), width: 1),
-                            ),
-                            child: const Icon(
-                              Icons.rate_review_outlined,
-                              color: _accent,
-                              size: 16,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          const Text(
-                            'App Feedback',
-                            style: TextStyle(
-                              color: Color(0xFF1E3A8A),
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 36),
-                      // Title
-                      Text(
-                        'Send Feedback',
-                        style: TextStyle(
-                          color: isDark ? Colors.white : _ink,
-                          fontSize: 34,
-                          fontWeight: FontWeight.w400,
-                          letterSpacing: -0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'HELP US IMPROVE FLEX CONNECT',
-                        style: TextStyle(
-                          color: _accent,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: 32),
-
-                      // Category Selector
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'FEEDBACK CATEGORY',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: isDark ? Colors.grey[400] : _muted,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: _categories.map((cat) {
-                                final isSelected = _selectedCategory == cat;
-                                return ChoiceChip(
-                                  label: Text(
-                                    cat,
-                                    style: TextStyle(
-                                      color: isSelected ? Colors.white : (isDark ? Colors.grey[300] : _ink),
-                                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  selected: isSelected,
-                                  onSelected: (selected) {
-                                    if (selected) {
-                                      setState(() {
-                                        _selectedCategory = cat;
-                                      });
-                                    }
-                                  },
-                                  selectedColor: _accent,
-                                  backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
-                                  checkmarkColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                    side: BorderSide(
-                                      color: isSelected
-                                          ? _accent
-                                          : (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0)),
-                                    ),
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Input Fields Card
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF0F172A).withValues(alpha: 0.02),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Name
-                            _buildLabel('YOUR NAME', isDark),
-                            TextFormField(
-                              controller: _nameController,
-                              style: TextStyle(color: isDark ? Colors.white : _ink),
-                              decoration: _buildInputDecoration('Enter your name (Optional)', isDark),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Roll Number
-                            _buildLabel('UNIVERSITY ROLL NUMBER', isDark),
-                            TextFormField(
-                              controller: _rollNumberController,
-                              style: TextStyle(color: isDark ? Colors.white : _ink),
-                              decoration: _buildInputDecoration('e.g. 23L-0000 (Optional)', isDark),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Email
-                            _buildLabel('EMAIL ADDRESS (FOR REPLIES)', isDark),
-                            TextFormField(
-                              controller: _emailController,
-                              style: TextStyle(color: isDark ? Colors.white : _ink),
-                              keyboardType: TextInputType.emailAddress,
-                              decoration: _buildInputDecoration('Enter your email (Optional)', isDark),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Message
-                            _buildLabel('YOUR MESSAGE / SUGGESTION', isDark, required: true),
-                            TextFormField(
-                              controller: _messageController,
-                              style: TextStyle(color: isDark ? Colors.white : _ink),
-                              maxLines: 5,
-                              maxLength: 1000,
-                              validator: (value) {
-                                if (value == null || value.trim().isEmpty) {
-                                  return 'Please enter your suggestion or feedback';
-                                }
-                                return null;
-                              },
-                              decoration: _buildInputDecoration('Tell us what we can improve, report a bug, or suggest a new feature...', isDark).copyWith(
-                                counterStyle: TextStyle(color: isDark ? Colors.grey[500] : _muted, fontSize: 10),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 32),
-
-                      // Submit Button
-                      SizedBox(
-                        width: double.infinity,
-                        height: 52,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: _accent,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: _isLoading ? null : _submitFeedback,
-                          child: _isLoading
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    color: Colors.white,
-                                    strokeWidth: 2.5,
-                                  ),
-                                )
-                              : const Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(Icons.send_rounded, size: 18),
-                                    SizedBox(width: 8),
-                                    Text(
-                                      'Submit Feedback',
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                        ),
-                      ),
-                    ],
+      appBar: AppBar(
+        titleSpacing: 4,
+        title: Text('Send feedback', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: t.ink)),
+      ),
+      body: _isPreloading
+          ? const Center(child: CircularProgressIndicator())
+          : Form(
+              key: _formKey,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+                children: [
+                  Text(
+                    'Found a bug or have an idea? Tell us. Every message is read.',
+                    style: TextStyle(fontSize: 14, color: t.muted, height: 1.5),
                   ),
-                ),
+                  const SizedBox(height: 24),
+                  _sectionLabel(t, "What's it about?"),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [for (final cat in _categories) _categoryChip(t, cat)],
+                  ),
+                  const SizedBox(height: 24),
+                  _sectionLabel(t, 'Your message'),
+                  TextFormField(
+                    controller: _messageController,
+                    style: TextStyle(fontSize: 15, color: t.ink, height: 1.5),
+                    maxLines: 7,
+                    minLines: 5,
+                    maxLength: 1000,
+                    textCapitalization: TextCapitalization.sentences,
+                    validator: (value) =>
+                        (value == null || value.trim().isEmpty) ? 'Write a message before sending.' : null,
+                    decoration: InputDecoration(
+                      hintText: _messageHint,
+                      counterStyle: TextStyle(color: t.faint, fontSize: 11),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _sectionLabel(t, 'So we can reply (optional)'),
+                  Column(
+                      children: [
+                        TextFormField(
+                          controller: _nameController,
+                          style: TextStyle(color: t.ink),
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(labelText: 'Name'),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _rollNumberController,
+                          style: TextStyle(color: t.ink),
+                          textCapitalization: TextCapitalization.characters,
+                          decoration: const InputDecoration(labelText: 'Roll number', hintText: '23L-0000'),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _emailController,
+                          style: TextStyle(color: t.ink),
+                          keyboardType: TextInputType.emailAddress,
+                          autocorrect: false,
+                          validator: (value) {
+                            final v = value?.trim() ?? '';
+                            if (v.isEmpty) return null;
+                            return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v) ? null : 'Enter a valid email, like you@example.com.';
+                          },
+                          decoration: const InputDecoration(labelText: 'Email', hintText: 'you@example.com'),
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: _isLoading ? null : _submitFeedback,
+                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                    child: _isLoading
+                        ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: t.onAccent, strokeWidth: 2))
+                        : const Text('Send feedback'),
+                  ),
+                ],
               ),
-      ),
-    );
-  }
-
-  Widget _buildLabel(String text, bool isDark, {bool required = false}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: isDark ? Colors.grey[400] : _muted,
-              letterSpacing: 0.5,
             ),
-          ),
-          if (required) ...[
-            const SizedBox(width: 4),
-            const Text('*', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
-          ],
-        ],
-      ),
     );
   }
 
-  InputDecoration _buildInputDecoration(String hint, bool isDark) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: TextStyle(color: isDark ? Colors.grey[500] : _muted, fontSize: 13),
-      fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-      filled: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(
-          color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
+  String get _messageHint => switch (_selectedCategory) {
+        'Bug Report' => 'What happened, and what did you expect? Which screen were you on?',
+        'Feature Request' => 'What would you like the app to do, and how would it help you?',
+        _ => 'What can we make better?',
+      };
+
+  Widget _sectionLabel(Tones t, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 2, bottom: 10),
+      child: Text(text, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
+    );
+  }
+
+  Widget _categoryChip(Tones t, String cat) {
+    final selected = _selectedCategory == cat;
+    final label = switch (cat) {
+      'Bug Report' => 'Something broke',
+      'Feature Request' => 'Feature idea',
+      _ => cat,
+    };
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: () => setState(() => _selectedCategory = cat),
+        borderRadius: BorderRadius.circular(999),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? t.accent : t.surface,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: selected ? t.onAccent : t.muted)),
         ),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(
-          color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-        ),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: _accent, width: 1.5),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Colors.redAccent, width: 1),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
       ),
     );
   }

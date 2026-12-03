@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../models/transcript_models.dart';
 import '../../services/transcript_storage.dart';
+import 'package:app/theme/app_palette.dart';
+import 'package:app/widgets/hero_card.dart';
 
 class TranscriptScreen extends StatefulWidget {
   const TranscriptScreen({super.key});
@@ -15,9 +17,6 @@ class TranscriptScreenState extends State<TranscriptScreen> {
   bool _isLoading = true;
   final Set<int> _expandedIndices = {};
 
-  static const Color _accent = Color(0xFF2563EB); // Royal Blue
-  Color get _ink => Theme.of(context).brightness == Brightness.dark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-  Color get _muted => Theme.of(context).brightness == Brightness.dark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
 
   @override
   void initState() {
@@ -45,6 +44,9 @@ class TranscriptScreenState extends State<TranscriptScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final t = _Tones.of(context);
+    final hasData = _snapshot != null && _snapshot!.semesters.isNotEmpty;
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -53,212 +55,145 @@ class TranscriptScreenState extends State<TranscriptScreen> {
             ? const Center(child: CircularProgressIndicator())
             : RefreshIndicator(
                 onRefresh: _loadTranscript,
-                color: _accent,
-                child: _snapshot == null || _snapshot!.semesters.isEmpty
-                    ? ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-                        children: const [
-                          SizedBox(height: 80),
-                          _EmptyTranscriptState(),
-                        ],
-                      )
-                    : SingleChildScrollView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildAcademicTranscriptHeader(context),
-                            const SizedBox(height: 48),
-                            _buildTitleSection(context),
-                            const SizedBox(height: 36),
-                            _buildStatsSection(context),
-                            const SizedBox(height: 48),
-                            _buildSemestersList(context),
-                          ],
-                        ),
-                      ),
+                color: t.accent,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                  children: [
+                    if (!hasData) ...[
+                      const SizedBox(height: 96),
+                      const _EmptyTranscriptState(),
+                    ] else ...[
+                      const SizedBox(height: 8),
+                      _Overview(semesters: _snapshot!.semesters),
+                      const SizedBox(height: 32),
+                      Text('Semesters', style: TextStyle(color: t.ink, fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
+                      const SizedBox(height: 2),
+                      Text('Newest first. Tap one to see its courses.', style: TextStyle(color: t.muted, fontSize: 13)),
+                      const SizedBox(height: 14),
+                      for (var index = 0; index < _snapshot!.semesters.length; index++) ...[
+                        if (index > 0) const SizedBox(height: 10),
+                        _buildSemesterCardItem(index),
+                      ],
+                    ],
+                  ],
+                ),
               ),
       ),
     );
   }
 
-  Widget _buildAcademicTranscriptHeader(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF2563EB).withValues(alpha: 0.15) : const Color(0xFFEFF6FF),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFBFDBFE), width: 1),
-          ),
-          child: const Icon(
-            Icons.receipt_long_outlined,
-            color: _accent,
-            size: 16,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          'Academic Transcript',
-          style: TextStyle(
-            color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1E3A8A),
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTitleSection(BuildContext context) {
-    final semestersCount = _snapshot?.semesters.length ?? 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Transcript Record',
-          style: TextStyle(
-            color: _ink,
-            fontSize: 36,
-            fontWeight: FontWeight.w400,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '$semestersCount SEMESTER BLOCKS',
-          style: const TextStyle(
-            color: Color(0xFFB45309),
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.5,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStatsSection(BuildContext context) {
-    final semestersCount = _snapshot?.semesters.length ?? 0;
-    final latestCgpa = _snapshot != null && _snapshot!.semesters.isNotEmpty
-        ? _snapshot!.semesters.last.cgpa ?? '-'
-        : '-';
-    final totalCourses = _snapshot?.semesters.fold<int>(0, (sum, sem) => sum + sem.courses.length) ?? 0;
-
-    return Row(
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'CUMULATIVE CGPA',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              latestCgpa,
-              style: const TextStyle(
-                color: _accent,
-                fontSize: 44,
-                fontWeight: FontWeight.w400,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(width: 48),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'SEMESTERS',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '$semestersCount',
-              style: TextStyle(
-                color: _ink,
-                fontSize: 44,
-                fontWeight: FontWeight.w400,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(width: 48),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'TOTAL COURSES',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '$totalCourses',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 44,
-                fontWeight: FontWeight.w400,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSemestersList(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var index = 0; index < _snapshot!.semesters.length; index++) ...[
-          if (index > 0) const SizedBox(height: 16),
-          _buildSemesterCardItem(index),
-        ],
-      ],
-    );
-  }
-
   Widget _buildSemesterCardItem(int index) {
     final reversedIndex = _snapshot!.semesters.length - 1 - index;
-    final semester = _snapshot!.semesters[reversedIndex];
     return _SemesterTranscriptCard(
-      semester: semester,
+      semester: _snapshot!.semesters[reversedIndex],
       isExpanded: _expandedIndices.contains(reversedIndex),
       onTap: () {
         setState(() {
-          if (_expandedIndices.contains(reversedIndex)) {
-            _expandedIndices.remove(reversedIndex);
-          } else {
+          if (!_expandedIndices.remove(reversedIndex)) {
             _expandedIndices.add(reversedIndex);
           }
         });
       },
+    );
+  }
+}
+
+/// Resolved colors for the active theme.
+class _Tones {
+  _Tones(bool d)
+      : ink = d ? AppPalette.dText : AppPalette.ink,
+        muted = d ? AppPalette.dMuted : AppPalette.muted,
+        surface = d ? AppPalette.dSurface : AppPalette.surface,
+        border = d ? AppPalette.dBorder : AppPalette.border,
+        accent = AppPalette.accent(d),
+        accentSoft = d ? AppPalette.dAccentSoft : AppPalette.accentSoft;
+
+  factory _Tones.of(BuildContext context) => _Tones(Theme.of(context).brightness == Brightness.dark);
+
+  final Color ink, muted, surface, border, accent, accentSoft;
+}
+
+/// "Fall 2023" -> "F23"; anything else falls back to its position.
+String _shortSemester(String name, int index) {
+  final m = RegExp(r'^\s*([A-Za-z])[A-Za-z]*\s+\d{2}(\d{2})\s*$').firstMatch(name);
+  return m != null ? '${m.group(1)!.toUpperCase()}${m.group(2)}' : '${index + 1}';
+}
+
+class _Overview extends StatelessWidget {
+  const _Overview({required this.semesters});
+
+  final List<TranscriptSemester> semesters;
+
+  @override
+  Widget build(BuildContext context) {
+    final latest = semesters.last;
+    final totalCourses = semesters.fold<int>(0, (sum, sem) => sum + sem.courses.length);
+    final earned = semesters.fold<double>(0, (sum, sem) => sum + (double.tryParse(sem.creditsEarned ?? '') ?? 0));
+    final sgpas = [for (final s in semesters) double.tryParse(s.sgpa ?? '')];
+    final hasTrend = sgpas.whereType<double>().length >= 2;
+    final earnedText = earned > 0 ? ', ${earned.toStringAsFixed(earned % 1 == 0 ? 0 : 1)} credits earned' : '';
+
+    return HeroCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Cumulative GPA', style: TextStyle(color: HeroCard.sub, fontSize: 13)),
+          const SizedBox(height: 4),
+          Text(
+            latest.cgpa ?? '—',
+            style: TextStyle(color: HeroCard.fg, fontSize: 40, fontWeight: FontWeight.w700, letterSpacing: -1.4, height: 1.1),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${semesters.length} ${semesters.length == 1 ? 'semester' : 'semesters'}, $totalCourses courses$earnedText',
+            style: TextStyle(color: HeroCard.sub, fontSize: 13),
+          ),
+          if (hasTrend) ...[
+            const SizedBox(height: 20),
+            Semantics(
+              label: 'SGPA by semester',
+              child: SizedBox(
+                height: 96,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (var i = 0; i < semesters.length; i++)
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Text(
+                                sgpas[i]?.toStringAsFixed(2) ?? '',
+                                style: TextStyle(
+                                  color: i == semesters.length - 1 ? HeroCard.fg : HeroCard.sub,
+                                  fontSize: 11,
+                                  fontWeight: i == semesters.length - 1 ? FontWeight.w600 : FontWeight.w400,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Container(
+                                height: 52 * ((sgpas[i] ?? 0) / 4).clamp(0.04, 1.0),
+                                decoration: BoxDecoration(
+                                  color: i == semesters.length - 1 ? HeroCard.fg : HeroCard.track,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(_shortSemester(semesters[i].name, i), style: TextStyle(color: HeroCard.sub, fontSize: 11)),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -276,29 +211,25 @@ class _SemesterTranscriptCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
-    final containerBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final cardBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
-    final containerBorder = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
-    final dividerColor = isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9);
+    final t = _Tones.of(context);
+    final stats = [
+      if (semester.sgpa != null) ('SGPA', semester.sgpa!),
+      if (semester.cgpa != null) ('CGPA', semester.cgpa!),
+      if (semester.creditsEarned != null) ('Credits', semester.creditsEarned!),
+    ];
 
     return Container(
-      width: double.infinity,
       decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: containerBorder, width: 1),
+        color: t.surface,
+        borderRadius: BorderRadius.circular(22),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
               child: Row(
                 children: [
                   Expanded(
@@ -307,173 +238,66 @@ class _SemesterTranscriptCard extends StatelessWidget {
                       children: [
                         Text(
                           semester.name.isNotEmpty ? semester.name : 'Semester',
-                          style: TextStyle(
-                            color: ink,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            height: 1.25,
-                          ),
+                          style: TextStyle(fontFamily: 'Manrope', color: t.ink, fontSize: 15, fontWeight: FontWeight.w600),
                         ),
-                        if (semester.stats.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Row(
+                        if (stats.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 16,
                             children: [
-                              if (semester.sgpa != null) ...[
-                                _buildMiniStat(ink, muted, 'SGPA', semester.sgpa!),
-                                const SizedBox(width: 24),
-                              ],
-                              if (semester.cgpa != null) ...[
-                                _buildMiniStat(ink, muted, 'CGPA', semester.cgpa!),
-                                const SizedBox(width: 24),
-                              ],
-                              if (semester.creditsEarned != null) ...[
-                                _buildMiniStat(ink, muted, 'CREDITS', semester.creditsEarned!),
-                              ],
+                              for (final (label, value) in stats)
+                                Text.rich(
+                                  TextSpan(children: [
+                                    TextSpan(text: '$label ', style: TextStyle(color: t.muted)),
+                                    TextSpan(
+                                      text: value.isNotEmpty ? value : '—',
+                                      style: TextStyle(fontFamily: 'Manrope', color: t.ink, fontWeight: FontWeight.w500),
+                                    ),
+                                  ]),
+                                  style: const TextStyle(fontSize: 13),
+                                ),
                             ],
                           ),
                         ],
                       ],
                     ),
                   ),
-                  Icon(
-                    isExpanded
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    color: muted,
-                    size: 18,
+                  AnimatedRotation(
+                    turns: isExpanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: t.muted),
                   ),
                 ],
               ),
             ),
           ),
-          if (isExpanded) ...[
-            Divider(color: containerBorder, height: 1),
-            Container(
-              width: double.infinity,
-              color: containerBg,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              child: semester.courses.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text(
-                        'No course rows were captured for this semester.',
-                        style: TextStyle(color: muted, fontSize: 12),
-                      ),
-                    )
-                  : Column(
-                      children: [
-                        _TranscriptTableHeader(),
-                        const SizedBox(height: 6),
-                        Divider(color: dividerColor, height: 1),
-                        const SizedBox(height: 10),
-                        for (var index = 0; index < semester.courses.length; index++) ...[
-                          if (index > 0) ...[
-                            const SizedBox(height: 14),
-                            Divider(color: dividerColor, height: 1),
-                            const SizedBox(height: 14),
-                          ],
-                          _TranscriptCourseRow(
-                            course: semester.courses[index],
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: !isExpanded
+                ? const SizedBox(width: double.infinity)
+                : Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(border: Border(top: BorderSide(color: t.border))),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: semester.courses.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            child: Text('No courses recorded for this semester.', style: TextStyle(color: t.muted, fontSize: 12)),
+                          )
+                        : Column(
+                            children: [
+                              for (var i = 0; i < semester.courses.length; i++) ...[
+                                if (i > 0) Divider(height: 1, color: t.border),
+                                _TranscriptCourseRow(course: semester.courses[i]),
+                              ],
+                            ],
                           ),
-                        ],
-                      ],
-                    ),
-            ),
-          ],
+                  ),
+          ),
         ],
       ),
-    );
-  }
-
-  Widget _buildMiniStat(Color ink, Color muted, String label, String value) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label.toUpperCase(),
-          style: TextStyle(
-            color: muted,
-            fontSize: 9,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value.isNotEmpty ? value : '-',
-          style: TextStyle(
-            color: ink,
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _TranscriptTableHeader extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
-
-    return Row(
-      children: [
-        SizedBox(
-          width: 70,
-          child: Text(
-            'CODE',
-            style: TextStyle(
-              color: muted,
-              fontSize: 9,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-            ),
-          ),
-        ),
-        Expanded(
-          flex: 4,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Text(
-              'COURSE NAME',
-              style: TextStyle(
-                color: muted,
-                fontSize: 9,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ),
-        ),
-        SizedBox(
-          width: 50,
-          child: Text(
-            'GRADE',
-            textAlign: TextAlign.left,
-            style: TextStyle(
-              color: muted,
-              fontSize: 9,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-            ),
-          ),
-        ),
-        SizedBox(
-          width: 50,
-          child: Text(
-            'POINTS',
-            textAlign: TextAlign.left,
-            style: TextStyle(
-              color: muted,
-              fontSize: 9,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -485,91 +309,48 @@ class _TranscriptCourseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
+    final t = _Tones.of(context);
+    final details = [
+      if (course.code.isNotEmpty) course.code,
+      if (course.creditHours.isNotEmpty) '${course.creditHours} credits',
+      if (course.section.isNotEmpty) 'Section ${course.section}',
+      if (course.type.isNotEmpty) course.type,
+      if (course.remarks.isNotEmpty) course.remarks,
+    ].join('   ');
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 70,
-              child: Text(
-                course.code.isNotEmpty ? course.code : '-',
-                style: TextStyle(
-                  color: ink,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  course.courseName.isNotEmpty ? course.courseName : '—',
+                  style: TextStyle(color: t.ink, fontSize: 14, fontWeight: FontWeight.w500, height: 1.25),
                 ),
-              ),
-            ),
-            Expanded(
-              flex: 4,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Text(
-                  course.courseName.isNotEmpty ? course.courseName : '-',
-                  style: TextStyle(
-                    color: ink,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                    height: 1.25,
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 50,
-              child: Text(
-                course.grade.isNotEmpty ? course.grade : '-',
-                textAlign: TextAlign.left,
-                style: TextStyle(
-                  color: ink,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 50,
-              child: Text(
-                course.points.isNotEmpty ? course.points : '-',
-                textAlign: TextAlign.left,
-                style: const TextStyle(
-                  color: Color(0xFF2563EB),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (course.section.isNotEmpty ||
-            course.creditHours.isNotEmpty ||
-            course.type.isNotEmpty ||
-            course.remarks.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.only(left: 70),
-            child: Text(
-              [
-                if (course.section.isNotEmpty) 'Section ${course.section}',
-                if (course.creditHours.isNotEmpty) '${course.creditHours} credit hrs',
-                if (course.type.isNotEmpty) course.type,
-                if (course.remarks.isNotEmpty) course.remarks,
-              ].join('   •   '),
-              style: TextStyle(
-                color: muted,
-                fontSize: 10,
-                fontWeight: FontWeight.w500,
-              ),
+                if (details.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(details, style: TextStyle(color: t.muted, fontSize: 12)),
+                ],
+              ],
             ),
           ),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                course.grade.isNotEmpty ? course.grade : '—',
+                style: TextStyle(color: t.ink, fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+              if (course.points.isNotEmpty) Text('${course.points} pts', style: TextStyle(color: t.muted, fontSize: 11)),
+            ],
+          ),
         ],
-      ],
+      ),
     );
   }
 }
@@ -579,31 +360,21 @@ class _EmptyTranscriptState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
-
+    final t = _Tones.of(context);
     return Column(
       children: [
-        Icon(
-          Icons.receipt_long_outlined,
-          size: 52,
-          color: muted,
-        ),
+        Icon(Icons.receipt_long_outlined, size: 40, color: t.muted),
         const SizedBox(height: 16),
         Text(
-          'No transcript data captured yet.',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: ink,
-                fontWeight: FontWeight.w700,
-              ),
+          'Your transcript shows up here',
           textAlign: TextAlign.center,
+          style: TextStyle(color: t.ink, fontSize: 17, fontWeight: FontWeight.w600),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Text(
-          'Open the university login sync again to capture the transcript page.',
+          'Sync with the portal from Home to load your semesters.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: muted, height: 1.4),
+          style: TextStyle(color: t.muted, fontSize: 13, height: 1.5),
         ),
       ],
     );

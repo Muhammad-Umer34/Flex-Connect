@@ -20,9 +20,9 @@ void main() {
       await tester.enterText(textFields.at(1), '62.6');
       await tester.pump();
 
-      expect(find.text('Grade A- assigned'), findsOneWidget);
-      expect(find.textContaining('MCA: 50.0% (rounded to 50%)'), findsOneWidget);
-      expect(find.textContaining('Your Marks: 62.6% (rounded to 63%)'), findsOneWidget);
+      expect(find.text('A-'), findsNWidgets(2));
+      expect(find.textContaining('Class average 50.0% rounds to 50%'), findsOneWidget);
+      expect(find.textContaining('Yours 62.6% rounds to 63%'), findsOneWidget);
     });
 
     testWidgets('calculates grade correctly for low MCA (MCA = 30, Score = 30 -> C+)', (WidgetTester tester) async {
@@ -33,7 +33,7 @@ void main() {
       await tester.enterText(textFields.at(1), '30');
       await tester.pump();
 
-      expect(find.text('Grade C+ assigned'), findsOneWidget);
+      expect(find.text('C+'), findsNWidgets(2));
     });
 
     testWidgets('handles skipped/null thresholds correctly (MCA = 82, Score = 88 -> B+)', (WidgetTester tester) async {
@@ -44,7 +44,7 @@ void main() {
       await tester.enterText(textFields.at(1), '88');
       await tester.pump();
 
-      expect(find.text('Grade B+ assigned'), findsOneWidget);
+      expect(find.text('B+'), findsNWidgets(2));
     });
 
     testWidgets('handles multiple skipped thresholds correctly (MCA = 87, Score = 88 -> B)', (WidgetTester tester) async {
@@ -55,7 +55,7 @@ void main() {
       await tester.enterText(textFields.at(1), '88');
       await tester.pump();
 
-      expect(find.text('Grade B assigned'), findsOneWidget);
+      expect(find.text('B'), findsNWidgets(2));
     });
 
     testWidgets('clamps low MCA values below 30 and shows clamping notice (MCA = 20, Score = 30 -> C+)', (WidgetTester tester) async {
@@ -66,7 +66,7 @@ void main() {
       await tester.enterText(textFields.at(1), '30');
       await tester.pump();
 
-      expect(find.text('Grade C+ assigned'), findsOneWidget);
+      expect(find.text('C+'), findsNWidgets(2));
       expect(find.textContaining('Class Average rounded to 20 is below 30'), findsOneWidget);
     });
 
@@ -78,7 +78,7 @@ void main() {
       await tester.enterText(textFields.at(1), '88');
       await tester.pump();
 
-      expect(find.text('Grade B- assigned'), findsOneWidget);
+      expect(find.text('B-'), findsNWidgets(2));
       expect(find.textContaining('Class Average rounded to 95 is above 91'), findsOneWidget);
     });
 

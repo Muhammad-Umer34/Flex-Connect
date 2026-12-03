@@ -11,6 +11,8 @@ import '../../services/home_widget_service.dart';
 import '../../services/transcript_storage.dart';
 import '../../widgets/custom_toast.dart';
 import '../../utils/calendar_utils.dart';
+import 'package:app/theme/app_palette.dart';
+import 'package:app/widgets/hero_card.dart';
 
 class DatesheetScreen extends StatefulWidget {
   const DatesheetScreen({super.key});
@@ -30,9 +32,9 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
 
   final GlobalKey _tableBoundaryKey = GlobalKey();
 
-  static const Color _accent = Color(0xFF059669); // Emerald Green
-  static const Color _ink = Color(0xFF0F172A); // Dark Slate
-  static const Color _muted = Color(0xFF6B7280); // Cool Gray
+  static Color get _accent => AppPalette.accentNow; // Emerald Green
+  static Color get _ink => AppPalette.isDarkNow ? AppPalette.dText : AppPalette.ink; // Dark Slate
+  static Color get _muted => AppPalette.isDarkNow ? AppPalette.dMuted : AppPalette.muted; // Cool Gray
 
   @override
   void initState() {
@@ -159,39 +161,26 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
     await HomeWidgetService.updateNextClassWidget();
   }
 
-  String _getMonthAbbr(String dateStr) {
-    try {
-      final parts = dateStr.trim().split(RegExp(r'[-/\s,]+'));
-      if (parts.length >= 2) {
-        final month = parts[1];
-        if (month.length > 3) {
-          return month.substring(0, 3).toUpperCase();
-        }
-        return month.toUpperCase();
-      }
-    } catch (_) {}
-    return 'EXAM';
+  static const _monthIndex = {
+    'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
+    'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12,
+  };
+  static const _monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  /// Parses "12-Dec-2026", "12 December 2026" or "12/12/2026". Null when unreadable.
+  static DateTime? _parseExamDate(String raw) {
+    final parts = raw.trim().split(RegExp(r'[-/\s,]+'));
+    if (parts.length < 2) return null;
+    final day = int.tryParse(parts[0]);
+    final monthRaw = parts[1].toLowerCase();
+    final month = int.tryParse(monthRaw) ?? _monthIndex[monthRaw.length >= 3 ? monthRaw.substring(0, 3) : monthRaw];
+    if (day == null || month == null || month < 1 || month > 12) return null;
+    var year = parts.length >= 3 ? int.tryParse(parts[2]) ?? DateTime.now().year : DateTime.now().year;
+    if (year < 100) year += 2000;
+    return DateTime(year, month, day);
   }
 
-  String _getDayNum(String dateStr) {
-    try {
-      final parts = dateStr.trim().split(RegExp(r'[-/\s,]+'));
-      if (parts.isNotEmpty) {
-        return parts[0].padLeft(2, '0');
-      }
-    } catch (_) {}
-    return '--';
-  }
-
-  String _getYear(String dateStr) {
-    try {
-      final parts = dateStr.trim().split(RegExp(r'[-/\s,]+'));
-      if (parts.length >= 3) {
-        return parts[2];
-      }
-    } catch (_) {}
-    return '';
-  }
+  static String _shortDate(DateTime d) => '${d.day} ${_monthShort[d.month - 1]}';
 
   Future<void> _exportTableToGallery() async {
     try {
@@ -208,7 +197,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
       showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (context) => const Center(
+        builder: (context) => Center(
           child: Card(
             child: Padding(
               padding: EdgeInsets.all(20),
@@ -217,7 +206,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                 children: [
                   CircularProgressIndicator(color: _accent),
                   SizedBox(height: 12),
-                  Text('Generating datesheet image...'),
+                  Text('Saving image…'),
                 ],
               ),
             ),
@@ -247,7 +236,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
       await Gal.putImageBytes(pngBytes);
 
       if (mounted) {
-        CustomToast.showSuccess(context, 'Datesheet table saved to your gallery! 📸');
+        CustomToast.showSuccess(context, 'Datesheet saved to your gallery');
       }
     } catch (e) {
       debugPrint("Export table to gallery error: $e");
@@ -259,9 +248,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
+    final t = _Tones.of(context);
     final list = _events ?? [];
     final filteredList = list.where((event) {
       final isLab = event.type == 'LAB';
@@ -271,137 +258,77 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-      body: SafeArea(
-        bottom: false,
-        child: Stack(
-          children: [
-            _isLoading
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const CircularProgressIndicator(color: _accent),
-                        const SizedBox(height: 20),
-                        Text(
-                          'Matching datesheet with transcript...',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                            color: isDark ? Colors.white : _ink,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'This will only take a moment.',
-                          style: TextStyle(color: isDark ? Colors.grey[400] : _muted),
-                        ),
-                      ],
-                    ),
-                  )
-                : SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildHeader(context, isDark),
-                        const SizedBox(height: 40),
-                        _buildTitle(isDark),
-                        const SizedBox(height: 32),
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 350),
-                          child: _events == null
-                              ? _buildUploadView(isDark)
-                              : _buildTimelineView(isDark, filteredList),
-                        ),
-                      ],
-                    ),
+      appBar: AppBar(
+        titleSpacing: 4,
+        title: Text('Exam datesheet', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: t.ink)),
+        actions: [
+          if (_events != null)
+            IconButton(
+              tooltip: 'Use a different datesheet',
+              icon: Icon(Icons.upload_file_rounded, color: t.ink),
+              onPressed: _confirmReset,
+            ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: Stack(
+        children: [
+          _isLoading
+              ? Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      CircularProgressIndicator(color: t.accent),
+                      const SizedBox(height: 16),
+                      Text('Finding your exams…', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
+                      const SizedBox(height: 4),
+                      Text('Matching the datesheet with your courses.', style: TextStyle(fontSize: 13, color: t.muted)),
+                    ],
                   ),
-            if (_events != null && _events!.isNotEmpty)
-              Positioned(
-                left: -9999,
-                top: -9999,
-                child: RepaintBoundary(
-                  key: _tableBoundaryKey,
-                  child: _buildExportTableWidget(isDark, list),
+                )
+              : ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                  children: [
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      child: _events == null ? _buildUploadView(t) : _buildTimelineView(t, list, filteredList),
+                    ),
+                  ],
                 ),
+          if (_events != null && _events!.isNotEmpty)
+            Positioned(
+              left: -9999,
+              top: -9999,
+              child: RepaintBoundary(
+                key: _tableBoundaryKey,
+                child: _buildExportTableWidget(Theme.of(context).brightness == Brightness.dark, list),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
 
-  Widget _buildHeader(BuildContext context, bool isDark) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                width: 1,
-              ),
-            ),
-            child: Icon(
-              Icons.arrow_back_rounded,
-              color: isDark ? Colors.white : _ink,
-              size: 16,
-            ),
+  void _confirmReset() {
+    final t = _Tones.of(context);
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Use a different datesheet?'),
+        content: Text('Your current exam list will be cleared so you can upload a new file.', style: TextStyle(color: t.muted)),
+        actions: [
+          TextButton(child: const Text('Cancel'), onPressed: () => Navigator.pop(context)),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: t.danger),
+            onPressed: () {
+              Navigator.pop(context);
+              _resetScreen();
+            },
+            child: const Text('Clear and upload'),
           ),
-        ),
-        if (_events != null)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                icon: Icon(Icons.calendar_today_rounded, color: isDark ? Colors.grey[400] : _muted),
-                tooltip: 'Export to Google Calendar',
-                onPressed: _exportToCalendar,
-              ),
-              IconButton(
-                icon: Icon(Icons.refresh, color: isDark ? Colors.grey[400] : _muted),
-                tooltip: 'Upload New Datesheet',
-                onPressed: () {
-                  showDialog(
-                    context: context,
-                    builder: (context) => AlertDialog(
-                      backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                      title: Text(
-                        'Reset Datesheet',
-                        style: TextStyle(color: isDark ? Colors.white : _ink),
-                      ),
-                      content: Text(
-                        'Are you sure you want to reset and upload a different datesheet?',
-                        style: TextStyle(color: isDark ? Colors.grey[300] : _muted),
-                      ),
-                      actions: [
-                        TextButton(
-                          child: const Text('Cancel'),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                        TextButton(
-                          style: TextButton.styleFrom(foregroundColor: Colors.red),
-                          onPressed: () {
-                            Navigator.pop(context);
-                            _resetScreen();
-                          },
-                          child: const Text('Reset'),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -412,623 +339,354 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
     await CalendarUtils.exportAndShare(context, icsContent, 'exam_datesheet.ics');
   }
 
-  Widget _buildTitle(bool isDark) {
-    final isTimeline = _events != null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          isTimeline ? 'Exam Schedule' : 'Datesheet Matcher',
-          style: TextStyle(
-            color: isDark ? Colors.white : _ink,
-            fontSize: 34,
-            fontWeight: FontWeight.w400,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          isTimeline
-              ? 'YOUR CHRONOLOGICAL EXAM SCHEDULE'
-              : 'EXTRACT INDIVIDUAL DATESHEET FROM EXCEL',
-          style: const TextStyle(
-            color: _accent,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.5,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildUploadView(bool isDark) {
-    final isEnabled = _fileBytes != null;
-
+  Widget _buildUploadView(_Tones t) {
+    final picked = _fileName != null;
     return Column(
       key: const ValueKey('upload_view'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildUploadCard(
-          isDark: isDark,
-          title: 'Datesheet Excel File',
-          subtitle: 'Upload the datesheet sheet (.xlsx or .xls) to scan.',
-          fileName: _fileName,
-          onTap: _pickFile,
-          onClear: _clearFile,
-          icon: Icons.table_chart_rounded,
-          accentColor: _accent,
-          bgColor: const Color(0xFFECFDF5),
+        const SizedBox(height: 12),
+        Text(
+          'Find your exams',
+          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.15, color: t.ink),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          "Upload the university's Excel datesheet. Flex Connect picks out the exams for the courses on your transcript.",
+          style: TextStyle(fontSize: 14, color: t.muted, height: 1.5),
         ),
         const SizedBox(height: 24),
-
-        if (_error != null) ...[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFEF2F2),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFFCA5A5), width: 1),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.error_outline_rounded, color: Color(0xFFEF4444)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _error!,
-                    style: const TextStyle(
-                      color: Color(0xFFB91C1C),
-                      fontWeight: FontWeight.w500,
-                      fontSize: 13,
+        _Step(
+          number: 1,
+          title: 'Choose the datesheet file',
+          tones: t,
+          child: Material(
+            color: t.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: picked ? BorderSide(color: t.accent, width: 1.5) : BorderSide.none),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: picked ? null : _pickFile,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+                child: Row(
+                  children: [
+                    Icon(picked ? Icons.description_outlined : Icons.upload_file_rounded, size: 22, color: picked ? t.accent : t.muted),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            picked ? _fileName! : 'Tap to choose a file',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: t.ink),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(picked ? 'Ready to scan' : '.xlsx or .xls', style: TextStyle(fontSize: 12, color: t.muted)),
+                        ],
+                      ),
                     ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-        ],
-
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.info_outline_rounded,
-                color: isDark ? Colors.grey[400] : _muted,
-                size: 20,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'The tool scans the uploaded spreadsheet columns, matches course codes/names from your active semester transcript, and builds a personalized exam schedule.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: isDark ? Colors.grey[300] : const Color(0xFF475569),
-                    height: 1.4,
-                  ),
+                    if (picked)
+                      IconButton(
+                        tooltip: 'Remove file',
+                        icon: Icon(Icons.close_rounded, size: 20, color: t.muted),
+                        onPressed: _clearFile,
+                      ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
-        const SizedBox(height: 36),
-
-        SizedBox(
-          width: double.infinity,
-          height: 54,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _accent,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+        const SizedBox(height: 20),
+        _Step(
+          number: 2,
+          title: 'Match it with your courses',
+          tones: t,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Uses the courses from your latest synced semester.',
+                style: TextStyle(fontSize: 13, color: t.muted),
               ),
-              disabledBackgroundColor: isDark
-                  ? const Color(0xFF1E293B)
-                  : const Color(0xFFE2E8F0),
-              disabledForegroundColor: isDark
-                  ? Colors.white.withValues(alpha: 0.2)
-                  : Colors.grey[400],
-            ),
-            onPressed: isEnabled ? _generateDatesheet : null,
-            child: const Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.analytics_rounded, size: 20),
-                SizedBox(width: 10),
-                Text(
-                  'Generate Exam Datesheet',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: -0.3,
-                  ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: t.dangerSoft, borderRadius: BorderRadius.circular(14)),
+                  child: Text(_error!, style: TextStyle(fontSize: 13, color: t.danger, height: 1.4)),
                 ),
               ],
-            ),
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: picked ? _generateDatesheet : _pickFile,
+                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                child: Text(picked ? 'Find my exams' : 'Choose a file first'),
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _buildUploadCard({
-    required bool isDark,
-    required String title,
-    required String subtitle,
-    required String? fileName,
-    required VoidCallback onTap,
-    required VoidCallback onClear,
-    required IconData icon,
-    required Color accentColor,
-    required Color bgColor,
-  }) {
-    final isPicked = fileName != null;
+  Widget _buildTimelineView(_Tones t, List<DatesheetEvent> all, List<DatesheetEvent> filteredList) {
+    final today = DateTime.now();
+    final todayDate = DateTime(today.year, today.month, today.day);
+    final dated = [for (final e in all) (e, _parseExamDate(e.date))];
+    final upcoming = dated.where((p) => p.$2 != null && !p.$2!.isBefore(todayDate)).toList()
+      ..sort((a, b) => a.$2!.compareTo(b.$2!));
+    final allDates = dated.map((p) => p.$2).whereType<DateTime>().toList()..sort();
 
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isPicked
-              ? accentColor.withValues(alpha: 0.5)
-              : (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0)),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: isPicked ? null : onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF0F172A) : bgColor,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.05)
-                          : bgColor.withValues(alpha: 0.5),
-                      width: 1,
-                    ),
-                  ),
-                  child: Icon(
-                    icon,
-                    color: isDark ? Colors.white : accentColor,
-                    size: 26,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          color: isDark ? Colors.white : _ink,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        isPicked ? fileName : subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: isPicked
-                              ? accentColor
-                              : (isDark ? Colors.grey[400] : _muted),
-                          fontSize: 12,
-                          fontWeight: isPicked ? FontWeight.w600 : FontWeight.normal,
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                if (isPicked)
-                  IconButton(
-                    icon: const Icon(Icons.cancel_rounded, color: Colors.redAccent),
-                    onPressed: onClear,
-                  )
-                else
-                  Icon(
-                    Icons.cloud_upload_outlined,
-                    color: isDark ? Colors.grey[600] : Colors.grey[400],
-                    size: 22,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTimelineView(bool isDark, List<DatesheetEvent> filteredList) {
     return Column(
       key: const ValueKey('timeline_view'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(child: _buildTabsFilter(isDark)),
-            if (filteredList.isNotEmpty) ...[
-              const SizedBox(width: 12),
-              Ink(
-                height: 44,
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                    width: 1,
-                  ),
+        const SizedBox(height: 8),
+        _buildNextExam(t, upcoming.isEmpty ? null : upcoming.first, todayDate, all.isEmpty),
+        if (allDates.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            '${all.length} ${all.length == 1 ? 'exam' : 'exams'}, ${_shortDate(allDates.first)} to ${_shortDate(allDates.last)}'
+            '${upcoming.length < all.length ? '   ${all.length - upcoming.length} done' : ''}',
+            style: TextStyle(fontSize: 13, color: t.muted),
+          ),
+        ],
+        if (all.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _exportToCalendar,
+                  icon: const Icon(Icons.event_available_outlined, size: 18),
+                  label: const Text('Add to calendar'),
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12), textStyle: const TextStyle(fontFamily: 'Manrope', fontSize: 13, fontWeight: FontWeight.w500)),
                 ),
-                child: InkWell(
-                  onTap: _exportTableToGallery,
-                  borderRadius: BorderRadius.circular(10),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.download_rounded,
-                          size: 18,
-                          color: isDark ? Colors.white : _ink,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Download Table',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.white : _ink,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _exportTableToGallery,
+                  icon: const Icon(Icons.image_outlined, size: 18),
+                  label: const Text('Save as image'),
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12), textStyle: const TextStyle(fontFamily: 'Manrope', fontSize: 13, fontWeight: FontWeight.w500)),
                 ),
               ),
             ],
-          ],
-        ),
-        const SizedBox(height: 24),
-
-        if (filteredList.isEmpty) ...[
-          _buildEmptyTimelineState(isDark),
-        ] else ...[
-          ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: filteredList.length,
-            itemBuilder: (context, index) {
-              return _buildTimelineCard(context, filteredList[index], isDark);
-            },
           ),
         ],
+        const SizedBox(height: 28),
+        Row(
+          children: [
+            Expanded(
+              child: Text('All exams', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.4, color: t.ink)),
+            ),
+            _buildTabsFilter(t),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (filteredList.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+            decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(22)),
+            child: Column(
+              children: [
+                Icon(Icons.event_busy_outlined, size: 32, color: t.muted),
+                const SizedBox(height: 10),
+                Text(
+                  all.isEmpty ? 'None of your courses are on this datesheet' : 'No ${_activeFilter.toLowerCase()} exams',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  all.isEmpty ? 'Check that you uploaded the right file.' : 'Switch the filter to see the others.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: t.muted),
+                ),
+              ],
+            ),
+          )
+        else
+          Container(
+            decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(22)),
+            child: Column(
+              children: [
+                for (var i = 0; i < filteredList.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: t.border, indent: 76),
+                  _buildExamRow(t, filteredList[i], todayDate),
+                ],
+              ],
+            ),
+          ),
       ],
     );
   }
 
-  Widget _buildTabsFilter(bool isDark) {
-    final tabs = ['All', 'Theory', 'Lab'];
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: tabs.map((tab) {
-          final isSelected = _activeFilter == tab;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => setState(() => _activeFilter = tab),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? (isDark ? const Color(0xFF0F172A) : Colors.white)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.04),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
-                          )
-                        ]
-                      : null,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  tab,
-                  style: TextStyle(
-                    color: isSelected
-                        ? (isDark ? Colors.white : _ink)
-                        : (isDark ? Colors.grey[400] : _muted),
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                    fontSize: 13,
-                  ),
-                ),
+  Widget _buildNextExam(_Tones t, (DatesheetEvent, DateTime?)? next, DateTime today, bool none) {
+    if (next == null) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(22)),
+        child: Row(
+          children: [
+            Icon(none ? Icons.event_busy_outlined : Icons.check_circle_outline_rounded, size: 22, color: t.muted),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                none ? 'No exams found for your courses' : 'All your exams are done',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink),
               ),
             ),
-          );
-        }).toList(),
-      ),
-    );
-  }
+          ],
+        ),
+      );
+    }
 
-  Widget _buildEmptyTimelineState(bool isDark) {
+    final (event, date) = next;
+    final days = date!.difference(today).inDays;
+    final when = days == 0 ? 'Exam today' : (days == 1 ? 'Next exam tomorrow' : 'Next exam in $days days');
+    const fg = HeroCard.fg;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-        ),
-      ),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(color: HeroCard.fill(Theme.of(context).brightness == Brightness.dark), borderRadius: BorderRadius.circular(26)),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.event_busy_rounded,
-            size: 64,
-            color: isDark ? Colors.grey[600] : Colors.grey[300],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'No Matches Found',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: isDark ? Colors.white : _ink,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'No matches were found for the $_activeFilter courses filter.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              color: isDark ? Colors.grey[400] : _muted,
-            ),
+          Text(when, style: TextStyle(fontSize: 13, color: fg.withValues(alpha: 0.72))),
+          const SizedBox(height: 6),
+          Text(event.courseName, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.5, height: 1.2, color: fg)),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 24,
+            runSpacing: 8,
+            children: [
+              for (final (label, value) in [
+                ('Date', '${event.day.isNotEmpty ? '${event.day}, ' : ''}${_shortDate(date)}'),
+                ('Time', event.time),
+                if (event.section.isNotEmpty) ('Section', event.section),
+              ])
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.72))),
+                    const SizedBox(height: 2),
+                    Text(value, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: fg)),
+                  ],
+                ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildTimelineCard(BuildContext context, DatesheetEvent event, bool isDark) {
-    final isLab = event.type == 'LAB';
-    final accentColor = isLab ? const Color(0xFF0D9488) : const Color(0xFF4F46E5);
-    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-
-    final monthAbbr = _getMonthAbbr(event.date);
-    final dayNum = _getDayNum(event.date);
-    final year = _getYear(event.date);
-
+  Widget _buildTabsFilter(_Tones t) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFE2E8F0),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 60,
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.03)
-                        : const Color(0xFFE2E8F0),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(999)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final tab in const ['All', 'Theory', 'Lab'])
+            Semantics(
+              selected: _activeFilter == tab,
+              button: true,
+              child: InkWell(
+                onTap: () => setState(() => _activeFilter = tab),
+                borderRadius: BorderRadius.circular(999),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: _activeFilter == tab ? t.accent : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    tab,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: _activeFilter == tab ? t.onAccent : t.muted),
                   ),
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      monthAbbr,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: accentColor,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      dayNum,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: isDark ? Colors.white : _ink,
-                      ),
-                    ),
-                    if (year.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        year,
-                        style: TextStyle(
-                          fontSize: 9,
-                          color: isDark ? Colors.grey[500] : _muted,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
               ),
-              const SizedBox(width: 16),
+            ),
+        ],
+      ),
+    );
+  }
 
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: accentColor.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            isLab ? 'LAB' : 'THEORY',
-                            style: TextStyle(
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.bold,
-                              color: accentColor,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          event.day,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.grey[400] : _muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
+  Widget _buildExamRow(_Tones t, DatesheetEvent event, DateTime today) {
+    final date = _parseExamDate(event.date);
+    final isPast = date != null && date.isBefore(today);
+    final isLab = event.type == 'LAB';
+    final ink = isPast ? t.muted : t.ink;
+    final details = [
+      if (event.courseCode.isNotEmpty) event.courseCode,
+      if (event.section.isNotEmpty) 'Section ${event.section}',
+      event.time,
+    ].join('   ');
 
-                    Text(
-                      event.courseName,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.white : _ink,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.vpn_key_rounded,
-                          size: 13,
-                          color: isDark ? Colors.grey[500] : _muted,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Code: ${event.courseCode}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isDark ? Colors.grey[300] : const Color(0xFF475569),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Icon(
-                          Icons.groups_rounded,
-                          size: 13,
-                          color: isDark ? Colors.grey[500] : _muted,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Sec: ${event.section}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isDark ? Colors.grey[300] : const Color(0xFF475569),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    const Divider(height: 1, thickness: 0.5),
-                    const SizedBox(height: 10),
-
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.access_time_rounded,
-                          size: 13,
-                          color: accentColor,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          event.time,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.white : _ink,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 44,
+            child: Column(
+              children: [
+                Text(
+                  date != null ? '${date.day}' : event.date,
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.6, height: 1.1, color: ink),
                 ),
-              ),
-            ],
+                if (date != null) Text(_monthShort[date.month - 1], style: TextStyle(fontSize: 12, color: t.muted)),
+              ],
+            ),
           ),
-        ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(event.courseName, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25, color: ink)),
+                    if (isLab)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(color: t.accentSoft, borderRadius: BorderRadius.circular(999)),
+                        child: Text('Lab', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: t.accent)),
+                      ),
+                    if (isPast) Text('Done', style: TextStyle(fontSize: 12, color: t.muted)),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${event.day.isNotEmpty ? '${event.day}   ' : ''}$details',
+                  style: TextStyle(fontSize: 12, color: t.muted),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildExportTableWidget(bool isDark, List<DatesheetEvent> events) {
-    final bgColor = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
-    final cardColor = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final headerBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
-    final textColor = isDark ? Colors.white : _ink;
-    final subtitleColor = isDark ? Colors.grey[400] : _muted;
-    final borderColor = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
+    final bgColor = isDark ? AppPalette.dBg : AppPalette.bg;
+    final cardColor = isDark ? AppPalette.dSurface : Colors.white;
+    final headerBg = isDark ? AppPalette.dSurface : AppPalette.fill;
+    final textColor = isDark ? AppPalette.dText : _ink;
+    final subtitleColor = isDark ? AppPalette.dFaint : _muted;
+    final borderColor = isDark ? AppPalette.dBorder : AppPalette.border;
 
     return Container(
       width: 1000,
@@ -1052,18 +710,18 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                     style: TextStyle(
                       color: textColor,
                       fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'OFFICIAL EXAM DATESHEET',
-                    style: const TextStyle(
+                    'Official exam datesheet',
+                    style: TextStyle(
                       color: _accent,
                       fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 2.0,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0,
                     ),
                   ),
                 ],
@@ -1075,7 +733,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                     'Generated on',
                     style: TextStyle(
                       color: subtitleColor,
-                      fontSize: 10,
+                      fontSize: 11,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -1085,7 +743,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                     style: TextStyle(
                       color: textColor,
                       fontSize: 12,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
@@ -1097,11 +755,10 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
           Container(
             decoration: BoxDecoration(
               color: cardColor,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: borderColor, width: 1.5),
+              borderRadius: BorderRadius.circular(22),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(22),
               child: Table(
                 columnWidths: const {
                   0: FlexColumnWidth(1.6), // Date
@@ -1118,12 +775,12 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                       color: headerBg,
                     ),
                     children: [
-                      _buildTableHeaderCell('DATE', isDark),
-                      _buildTableHeaderCell('DAY', isDark),
-                      _buildTableHeaderCell('TIME', isDark),
-                      _buildTableHeaderCell('CODE', isDark),
-                      _buildTableHeaderCell('COURSE / TYPE', isDark),
-                      _buildTableHeaderCell('SEC', isDark),
+                      _buildTableHeaderCell('Date', isDark),
+                      _buildTableHeaderCell('Day', isDark),
+                      _buildTableHeaderCell('Time', isDark),
+                      _buildTableHeaderCell('Code', isDark),
+                      _buildTableHeaderCell('Course / type', isDark),
+                      _buildTableHeaderCell('Section', isDark),
                     ],
                   ),
                   ...events.asMap().entries.map((entry) {
@@ -1132,7 +789,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                     final isEven = index % 2 == 0;
                     final rowBg = isEven 
                         ? Colors.transparent 
-                        : (isDark ? Colors.white.withValues(alpha: 0.02) : const Color(0xFFF8FAFC));
+                        : (isDark ? AppPalette.dSurface : AppPalette.bg);
 
                     return TableRow(
                       decoration: BoxDecoration(
@@ -1152,7 +809,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                             style: TextStyle(
                               color: textColor,
                               fontSize: 13,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -1184,7 +841,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                             style: TextStyle(
                               color: textColor,
                               fontSize: 13,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -1198,7 +855,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                                   style: TextStyle(
                                     color: textColor,
                                     fontSize: 13,
-                                    fontWeight: FontWeight.bold,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ),
@@ -1248,10 +905,10 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
       child: Text(
         text,
         style: TextStyle(
-          color: isDark ? Colors.grey[350] : const Color(0xFF475569),
+          color: isDark ? AppPalette.dFaint : AppPalette.text2,
           fontSize: 11,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 1.0,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0,
         ),
       ),
     );
@@ -1259,7 +916,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
 
   Widget _buildTypeBadge(String type) {
     final isLab = type == 'LAB';
-    final color = isLab ? const Color(0xFF0D9488) : const Color(0xFF4F46E5);
+    final color = isLab ? AppPalette.success : AppPalette.accentNow;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1270,11 +927,65 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
       child: Text(
         type,
         style: TextStyle(
-          fontSize: 8.5,
-          fontWeight: FontWeight.bold,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
           color: color,
         ),
       ),
+    );
+  }
+}
+
+/// Resolved colors for the active theme.
+class _Tones {
+  _Tones(bool d)
+      : ink = d ? AppPalette.dText : AppPalette.ink,
+        muted = d ? AppPalette.dMuted : AppPalette.muted,
+        surface = d ? AppPalette.dSurface : AppPalette.surface,
+        fill = d ? AppPalette.dBg : AppPalette.fill,
+        border = d ? AppPalette.dBorder : AppPalette.border,
+        accent = AppPalette.accent(d),
+        accentSoft = d ? AppPalette.dAccentSoft : AppPalette.accentSoft,
+        onAccent = AppPalette.onAccent(d),
+        danger = d ? AppPalette.dDanger : AppPalette.danger,
+        dangerSoft = d ? AppPalette.dDangerSoft : AppPalette.dangerSoft;
+
+  factory _Tones.of(BuildContext context) => _Tones(Theme.of(context).brightness == Brightness.dark);
+
+  final Color ink, muted, surface, fill, border, accent, accentSoft, onAccent, danger, dangerSoft;
+}
+
+/// A numbered step in the upload flow (the steps really are a sequence).
+class _Step extends StatelessWidget {
+  const _Step({required this.number, required this.title, required this.child, required this.tones});
+
+  final int number;
+  final String title;
+  final Widget child;
+  final _Tones tones;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tones;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: t.surface),
+              child: Text('$number', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: t.ink)),
+            ),
+            const SizedBox(width: 10),
+            Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        child,
+      ],
     );
   }
 }

@@ -4,6 +4,7 @@ import '../../models/faculty_review.dart';
 import '../../services/faculty_review_storage.dart';
 import 'widgets/faculty_avatar.dart';
 import 'widgets/faculty_details_sheet.dart';
+import 'package:app/theme/tones.dart';
 
 
 class FacultyReviewScreen extends StatefulWidget {
@@ -26,11 +27,6 @@ class _FacultyReviewScreenState extends State<FacultyReviewScreen> {
   bool _isLoading = true;
   final TextEditingController _searchController = TextEditingController();
 
-  static const Color _accent = Color(0xFF2563EB); // Royal Blue
-  static const Color _ink = Color(0xFF0F172A); // Dark Slate
-  static const Color _muted = Color(0xFF6B7280); // Cool Gray
-  static const Color _flatBg = Color(0xFFF8FAFC); // Slate 50
-  static const Color _flatBorder = Color(0xFFF1F5F9); // Slate 100
 
   @override
   void initState() {
@@ -109,7 +105,6 @@ class _FacultyReviewScreenState extends State<FacultyReviewScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (context) {
         return FacultyDetailsSheet(
           faculty: faculty,
@@ -124,449 +119,311 @@ class _FacultyReviewScreenState extends State<FacultyReviewScreen> {
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                    width: 1,
-                  ),
+  Future<void> _pickFrom({
+    required String title,
+    required List<String> options,
+    required String current,
+    required ValueChanged<String> onPicked,
+  }) async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) {
+        final t = Tones.of(context);
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.7),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: t.ink)),
+              ),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.only(bottom: 24),
+                  itemCount: options.length,
+                  itemBuilder: (context, i) {
+                    final option = options[i];
+                    final selected = option == current;
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                      title: Text(
+                        option,
+                        style: TextStyle(fontSize: 15, color: t.ink, fontWeight: selected ? FontWeight.w500 : FontWeight.w400),
+                      ),
+                      trailing: selected ? Icon(Icons.check_rounded, color: t.accent) : null,
+                      onTap: () => Navigator.pop(context, option),
+                    );
+                  },
                 ),
-                child: Icon(
-                  Icons.arrow_back_rounded,
-                  color: isDark ? Colors.white : _ink,
-                  size: 18,
-                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFBFDBFE), width: 1),
-              ),
-              child: const Icon(
-                Icons.people_outline_rounded,
-                color: _accent,
-                size: 18,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'Faculty Review',
-              style: TextStyle(
-                color: isDark ? Colors.white : const Color(0xFF1E3A8A),
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ],
+            ],
+          ),
+        );
+      },
     );
+    if (picked != null) onPicked(picked);
   }
 
-  Widget _buildFilters(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Name Search bar
-        TextField(
-          controller: _searchController,
-          style: TextStyle(color: isDark ? Colors.white : _ink),
-          decoration: InputDecoration(
-            hintText: 'Search faculty by name...',
-            hintStyle: TextStyle(color: isDark ? Colors.grey[400] : _muted, fontSize: 14),
-            prefixIcon: const Icon(Icons.search_outlined, color: _accent),
-            fillColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-            filled: true,
-            suffixIcon: _searchController.text.isNotEmpty
-                ? IconButton(
-                    icon: Icon(Icons.clear, color: isDark ? Colors.grey[400] : _muted),
-                    onPressed: () => _searchController.clear(),
-                  )
-                : null,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-              ),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-              ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: _accent, width: 1.5),
+  Widget _filterButton(Tones t, {required String label, required String value, required bool active, required VoidCallback onTap}) {
+    return Expanded(
+      child: Material(
+        color: active ? t.accentSoft : t.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: active ? BorderSide(color: t.accent, width: 1.5) : BorderSide.none),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 9, 8, 9),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: TextStyle(fontSize: 11, color: t.muted)),
+                      Text(
+                        value,
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: active ? t.accent : t.ink),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: t.muted),
+              ],
             ),
           ),
         ),
-        const SizedBox(height: 12),
-
-        // Campus and Department Dropdowns
-        Row(
-          children: [
-            // Campus Dropdown
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                isExpanded: true,
-                key: ValueKey('campus_$_selectedCampus'),
-                initialValue: _selectedCampus,
-                dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                style: TextStyle(
-                  color: isDark ? Colors.white : _ink,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Campus',
-                  labelStyle: const TextStyle(color: _accent, fontSize: 12, fontWeight: FontWeight.bold),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  fillColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                  filled: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                    ),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                    ),
-                  ),
-                ),
-                items: _campusesList.map((campus) {
-                  return DropdownMenuItem<String>(
-                    value: campus,
-                    child: Text(
-                      campus,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() {
-                      _selectedCampus = val;
-                      _selectedDepartment = 'All Departments';
-                      _updateDepartmentsList();
-                      _filterFaculty();
-                    });
-                  }
-                },
-              ),
-            ),
-            const SizedBox(width: 12),
-
-            // Department Dropdown
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                isExpanded: true,
-                key: ValueKey('dept_${_selectedCampus}_$_selectedDepartment'),
-                initialValue: _selectedDepartment,
-                dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                style: TextStyle(
-                  color: isDark ? Colors.white : _ink,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Department',
-                  labelStyle: const TextStyle(color: _accent, fontSize: 12, fontWeight: FontWeight.bold),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  fillColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                  filled: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                    ),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                    ),
-                  ),
-                ),
-                items: _departmentsList.map((dept) {
-                  return DropdownMenuItem<String>(
-                    value: dept,
-                    child: Text(
-                      dept,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() {
-                      _selectedDepartment = val;
-                      _filterFaculty();
-                    });
-                  }
-                },
-              ),
-            ),
-          ],
-        ),
-      ],
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final t = Tones.of(context);
+    final campusActive = _selectedCampus != 'All Campuses';
+    final deptActive = _selectedDepartment != 'All Departments';
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-      body: SafeArea(
-        bottom: false,
-        child: _isLoading
-            ? const Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    CircularProgressIndicator(color: _accent),
-                    SizedBox(height: 16),
-                    Text(
-                      'Loading faculty directories...',
-                      style: TextStyle(color: _muted, fontSize: 14),
-                    ),
-                  ],
-                ),
-              )
-            : Column(
-                children: [
-                  // Filter and Header panel at the top
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+      appBar: AppBar(
+        titleSpacing: 4,
+        title: Text('Faculty reviews', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: t.ink)),
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                  sliver: SliverToBoxAdapter(
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _buildHeader(context),
-                        const SizedBox(height: 20),
-                        _buildFilters(context),
-                      ],
-                    ),
-                  ),
-                  
-                  // Results Count Indicator
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'FOUND ${_filteredFaculty.length} FACULTY MEMBERS',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: isDark ? Colors.grey[400] : _muted,
-                            letterSpacing: 1.0,
+                        Text('Read what students say, and add your own review.', style: TextStyle(fontSize: 13, color: t.muted)),
+                        const SizedBox(height: 14),
+                        TextField(
+                          controller: _searchController,
+                          style: TextStyle(fontSize: 14, color: t.ink),
+                          decoration: InputDecoration(
+                            hintText: 'Search by name or email',
+                            prefixIcon: Icon(Icons.search_rounded, size: 20, color: t.muted),
+                            suffixIcon: _searchController.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Clear search',
+                                    icon: Icon(Icons.close_rounded, size: 18, color: t.muted),
+                                    onPressed: _searchController.clear,
+                                  ),
+                            contentPadding: const EdgeInsets.symmetric(vertical: 12),
                           ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            _filterButton(
+                              t,
+                              label: 'Campus',
+                              value: campusActive ? _selectedCampus : 'All',
+                              active: campusActive,
+                              onTap: () => _pickFrom(
+                                title: 'Campus',
+                                options: _campusesList,
+                                current: _selectedCampus,
+                                onPicked: (val) => setState(() {
+                                  _selectedCampus = val;
+                                  _selectedDepartment = 'All Departments';
+                                  _updateDepartmentsList();
+                                  _filterFaculty();
+                                }),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _filterButton(
+                              t,
+                              label: 'Department',
+                              value: deptActive ? _selectedDepartment : 'All',
+                              active: deptActive,
+                              onTap: () => _pickFrom(
+                                title: 'Department',
+                                options: _departmentsList,
+                                current: _selectedDepartment,
+                                onPicked: (val) => setState(() {
+                                  _selectedDepartment = val;
+                                  _filterFaculty();
+                                }),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          _filteredFaculty.length == 1 ? '1 teacher' : '${_filteredFaculty.length} teachers',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: t.muted),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-
-                  // Faculty Directory List
-                  Expanded(
-                    child: _filteredFaculty.isEmpty
-                        ? Center(
-                            child: SingleChildScrollView(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.people_alt_outlined,
-                                    size: 80,
-                                    color: isDark ? Colors.grey[700] : Colors.grey.shade300,
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Text(
-                                    'No faculty found',
-                                    style: TextStyle(
-                                      color: isDark ? Colors.white : _ink,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'Try matching filters or search spelling',
-                                    style: TextStyle(
-                                      color: isDark ? Colors.grey[400] : _muted,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        : ListView.builder(
-                            physics: const BouncingScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
-                            itemCount: _filteredFaculty.length,
-                            itemBuilder: (context, index) {
-                              final faculty = _filteredFaculty[index];
-                              final email = faculty.email.trim();
-                              final reviews = _reviewsMap[email] ?? [];
-                              final hasReviews = reviews.isNotEmpty;
-                              final avgRating = hasReviews
-                                  ? reviews.map((r) => r.rating).reduce((a, b) => a + b) / reviews.length
-                                  : 0.0;
-                              
-                              return Container(
-                                margin: const EdgeInsets.only(bottom: 12),
-                                decoration: BoxDecoration(
-                                  color: isDark ? const Color(0xFF1E293B) : _flatBg,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: isDark ? Colors.white.withValues(alpha: 0.05) : _flatBorder,
-                                    width: 1,
-                                  ),
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(16),
-                                  child: Material(
-                                    color: Colors.transparent,
-                                    child: InkWell(
-                                      onTap: () => _showFacultyDetails(faculty),
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(16),
-                                        child: Row(
-                                          children: [
-                                            // Avatar
-                                            FacultyAvatar(faculty: faculty, size: 52),
-                                            const SizedBox(width: 16),
-                                            
-                                            // Faculty Details
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  // Name, Rating and HEC badge row
-                                                  Row(
-                                                    children: [
-                                                      Expanded(
-                                                        child: Text(
-                                                          faculty.name,
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow.ellipsis,
-                                                          style: TextStyle(
-                                                            fontWeight: FontWeight.bold,
-                                                            fontSize: 15,
-                                                            color: isDark ? Colors.white : _ink,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      if (hasReviews) ...[
-                                                        const SizedBox(width: 8),
-                                                        Row(
-                                                          mainAxisSize: MainAxisSize.min,
-                                                          children: [
-                                                            const Icon(
-                                                              Icons.star_rounded,
-                                                              color: Colors.amber,
-                                                              size: 16,
-                                                            ),
-                                                            const SizedBox(width: 2),
-                                                            Text(
-                                                              avgRating.toStringAsFixed(1),
-                                                              style: TextStyle(
-                                                                fontSize: 12,
-                                                                fontWeight: FontWeight.bold,
-                                                                color: isDark ? Colors.white70 : _ink.withValues(alpha: 0.8),
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ],
-                                                      if (faculty.hecApproved) ...[
-                                                        const SizedBox(width: 6),
-                                                        const Icon(
-                                                          Icons.verified_rounded,
-                                                          color: Color(0xFF059669),
-                                                          size: 16,
-                                                        ),
-                                                      ],
-                                                    ],
-                                                  ),
-                                                  const SizedBox(height: 4),
-                                                  
-                                                  // Designation
-                                                  Text(
-                                                    faculty.designation,
-                                                    maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      fontSize: 12,
-                                                      fontWeight: FontWeight.w500,
-                                                      color: isDark ? Colors.grey[300] : _ink.withValues(alpha: 0.8),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 2),
-                                                  
-                                                  // Campus and Dept
-                                                  Text(
-                                                    '${faculty.department} • ${faculty.campus}',
-                                                    maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      fontSize: 11,
-                                                      color: isDark ? Colors.grey[400] : _muted,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            
-                                            Icon(
-                                              Icons.chevron_right_rounded,
-                                              size: 20,
-                                              color: isDark ? Colors.grey[500] : _muted,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
+                ),
+                if (_filteredFaculty.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        children: [
+                          Icon(Icons.person_search_outlined, size: 32, color: t.muted),
+                          const SizedBox(height: 10),
+                          Text('No teachers match', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
+                          const SizedBox(height: 2),
+                          Text('Check the spelling or clear a filter.', style: TextStyle(fontSize: 13, color: t.muted)),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+                    sliver: DecoratedSliver(
+                      decoration: BoxDecoration(
+                        color: t.surface,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      sliver: SliverList.separated(
+                        itemCount: _filteredFaculty.length,
+                        separatorBuilder: (_, _) => Divider(height: 1, color: t.border, indent: 72),
+                        itemBuilder: (context, index) {
+                          final faculty = _filteredFaculty[index];
+                          final reviews = _reviewsMap[faculty.email.trim()] ?? const <FacultyReview>[];
+                          return _FacultyRow(
+                            faculty: faculty,
+                            reviews: reviews,
+                            tones: t,
+                            onTap: () => _showFacultyDetails(faculty),
+                            isFirst: index == 0,
+                            isLast: index == _filteredFaculty.length - 1,
+                          );
+                        },
+                      ),
+                    ),
                   ),
+              ],
+            ),
+    );
+  }
+}
+
+class _FacultyRow extends StatelessWidget {
+  const _FacultyRow({
+    required this.faculty,
+    required this.reviews,
+    required this.tones,
+    required this.onTap,
+    required this.isFirst,
+    required this.isLast,
+  });
+
+  final Faculty faculty;
+  final List<FacultyReview> reviews;
+  final Tones tones;
+  final VoidCallback onTap;
+  final bool isFirst;
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tones;
+    final hasReviews = reviews.isNotEmpty;
+    final avg = hasReviews ? reviews.map((r) => r.rating).reduce((a, b) => a + b) / reviews.length : 0.0;
+    final where = [faculty.department, faculty.campus].where((s) => s.trim().isNotEmpty).join(', ');
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.vertical(
+        top: isFirst ? const Radius.circular(22) : Radius.zero,
+        bottom: isLast ? const Radius.circular(22) : Radius.zero,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        child: Row(
+          children: [
+            FacultyAvatar(faculty: faculty, size: 44),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          faculty.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink),
+                        ),
+                      ),
+                      if (faculty.hecApproved) ...[
+                        const SizedBox(width: 4),
+                        Icon(Icons.verified_outlined, size: 14, color: t.muted, semanticLabel: 'HEC approved supervisor'),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    faculty.designation,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: t.muted),
+                  ),
+                  if (where.isNotEmpty)
+                    Text(where, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: t.faint)),
                 ],
               ),
+            ),
+            const SizedBox(width: 8),
+            hasReviews
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.star_rounded, size: 15, color: t.warning),
+                          const SizedBox(width: 2),
+                          Text(avg.toStringAsFixed(1), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: t.ink)),
+                        ],
+                      ),
+                      Text('${reviews.length} ${reviews.length == 1 ? 'review' : 'reviews'}', style: TextStyle(fontSize: 11, color: t.muted)),
+                    ],
+                  )
+                : Text('No reviews', style: TextStyle(fontSize: 12, color: t.faint)),
+          ],
+        ),
       ),
     );
   }

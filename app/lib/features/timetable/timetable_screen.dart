@@ -8,14 +8,18 @@ import 'package:file_picker/file_picker.dart';
 import 'package:gal/gal.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/timetable_models.dart';
+import '../../models/transcript_models.dart';
 import '../../services/timetable_parser.dart';
 import '../../services/timetable_storage.dart';
+import '../../services/lahore_timetable_service.dart';
+import '../../services/transcript_storage.dart';
 import '../../services/home_widget_service.dart';
 import '../../widgets/custom_toast.dart';
 import 'utils/timetable_utils.dart';
 import 'widgets/timetable_setup_wizard.dart';
 import 'widgets/timetable_grid_view.dart';
 import 'widgets/timetable_planner_view.dart';
+import 'package:app/theme/app_palette.dart';
 
 class TimetableScreen extends StatefulWidget {
   const TimetableScreen({super.key});
@@ -35,6 +39,12 @@ class _TimetableScreenState extends State<TimetableScreen> {
   String? _selectedFileName;
   final TextEditingController _sectionInputController = TextEditingController();
 
+  // Auto-download State for Lahore Campus
+  bool _isLahoreCampus = false;
+  bool _isAutoFetchingLahoreTimetable = false;
+  bool _isAutoDownloadedLahore = false;
+  String? _autoDownloadTitle;
+
   // Parsed Response State
   TimetableSnapshot? _snapshot;
   String? _selectedDept;
@@ -47,9 +57,8 @@ class _TimetableScreenState extends State<TimetableScreen> {
   int _activeTab = 0; // 0 = Grid, 1 = Planner
   final GlobalKey _gridBoundaryKey = GlobalKey();
 
-  static const Color _accent = Color(0xFF2563EB); // Royal Blue
-  static const Color _ink = Color(0xFF0F172A); // Dark Slate
-  static const Color _muted = Color(0xFF6B7280); // Cool Gray
+  static Color get _accent => AppPalette.accentNow; // Royal Blue
+  static Color get _ink => AppPalette.isDarkNow ? AppPalette.dText : AppPalette.ink; // Dark Slate
 
   static const Map<String, String> _deptMapping = {
     'BCS': 'CS',
@@ -108,6 +117,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
       setState(() {
         _isLoading = false;
       });
+      _checkCampusAndAutoDownload();
     }
   }
 
@@ -141,6 +151,68 @@ class _TimetableScreenState extends State<TimetableScreen> {
     return false;
   }
 
+  Future<void> _checkCampusAndAutoDownload() async {
+    final preferences = await SharedPreferences.getInstance();
+    final campus = preferences.getString('student_campus')?.trim() ?? '';
+    final isLahore = campus.toLowerCase().contains('lahore');
+
+    // Attempt to pre-fill section input from recent transcript if available and empty
+    if (_sectionInputController.text.trim().isEmpty) {
+      try {
+        final transcript = await TranscriptStorage.load();
+        if (transcript != null && transcript.semesters.isNotEmpty) {
+          final latestSem = transcript.semesters.last;
+          for (final c in latestSem.courses) {
+            if (c.section.trim().isNotEmpty) {
+              final parsed = _parseSectionInput(c.section);
+              if (parsed != null) {
+                _sectionInputController.text = c.section.trim().toUpperCase();
+                break;
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _isLahoreCampus = isLahore;
+    });
+
+    if (isLahore && _selectedBytes == null && !_isAutoFetchingLahoreTimetable) {
+      await _fetchLahoreTimetable();
+    }
+  }
+
+  Future<void> _fetchLahoreTimetable() async {
+    setState(() {
+      _isAutoFetchingLahoreTimetable = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final result = await LahoreTimetableService.downloadTimetable();
+      if (!mounted) return;
+      setState(() {
+        _selectedBytes = result.bytes;
+        _selectedFileName = result.fileName;
+        _autoDownloadTitle = result.title;
+        _isAutoDownloadedLahore = true;
+        _isAutoFetchingLahoreTimetable = false;
+        _errorMessage = null;
+      });
+      debugPrint('Lahore timetable downloaded: ${result.title} (${result.fileName}, ${result.bytes.length} bytes)');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isAutoFetchingLahoreTimetable = false;
+        _errorMessage = 'Failed to auto-download timetable from FSC portal: $e';
+      });
+      debugPrint('Failed to download Lahore timetable: $e');
+    }
+  }
+
   Future<void> _pickFile() async {
     try {
       final result = await FilePicker.pickFiles(
@@ -161,6 +233,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
           setState(() {
             _selectedBytes = fileBytes;
             _selectedFileName = result.files.single.name;
+            _isAutoDownloadedLahore = false;
             _errorMessage = null;
           });
         } else {
@@ -248,6 +321,77 @@ class _TimetableScreenState extends State<TimetableScreen> {
       debugPrint('Section events for "$finalSection": ${sectionEvents.length}');
       final coreSectionEvents = sectionEvents.where((e) => _isCoreCourse(e.course, dept, semester, parsedSnapshot)).toList();
       debugPrint('Core section events: ${coreSectionEvents.length}');
+
+      // Look up enrolled courses from student's transcript for this semester
+      List<TimetableDayEvent> transcriptMatchedEvents = [];
+      int transcriptMatchedCoursesCount = 0;
+
+      try {
+        final transcript = await TranscriptStorage.load();
+        if (transcript != null && transcript.semesters.isNotEmpty) {
+          TranscriptSemester? targetSemester;
+
+          // Method A: Check by index (1-indexed: semester 7 is at index 6)
+          if (semester >= 1 && semester <= transcript.semesters.length) {
+            targetSemester = transcript.semesters[semester - 1];
+          }
+
+          // Method B: Search semester name (e.g. "Semester 7" or "7th Semester")
+          if (targetSemester == null) {
+            final semOrdinal = _getOrdinal(semester).toLowerCase();
+            for (final s in transcript.semesters) {
+              final nameLower = s.name.toLowerCase();
+              if (nameLower.contains('semester $semester') ||
+                  nameLower.contains('sem $semester') ||
+                  nameLower.contains(semOrdinal)) {
+                targetSemester = s;
+                break;
+              }
+            }
+          }
+
+          if (targetSemester != null && targetSemester.courses.isNotEmpty) {
+            final enrolledCourses = targetSemester.courses;
+            final matchedList = <TimetableDayEvent>[];
+            final seenKeys = <String>{};
+            int courseCount = 0;
+
+            for (final course in enrolledCourses) {
+              final courseTargetSection = _resolveCourseSection(
+                course.section,
+                defaultDept: dept,
+                defaultSemester: semester,
+                defaultSection: finalSection,
+              );
+
+              final matchingEvents = parsedSnapshot.schedule.where((e) {
+                final matchesSection = _sectionMatches(e.section, courseTargetSection);
+                final matchesCourse = _doesCourseMatch(e.course, course.courseName, course.code);
+                return matchesSection && matchesCourse;
+              }).toList();
+
+              if (matchingEvents.isNotEmpty) {
+                courseCount++;
+                for (final ev in matchingEvents) {
+                  final key = '${ev.day}|${ev.time}|${ev.course}|${ev.section}';
+                  if (!seenKeys.contains(key)) {
+                    seenKeys.add(key);
+                    matchedList.add(ev);
+                  }
+                }
+              }
+            }
+
+            if (matchedList.isNotEmpty) {
+              transcriptMatchedEvents = matchedList;
+              transcriptMatchedCoursesCount = courseCount;
+              debugPrint('Transcript matching: matched $courseCount enrolled courses (${matchedList.length} class slots)');
+            }
+          }
+        }
+      } catch (err) {
+        debugPrint('Transcript matching error (falling back to core section events): $err');
+      }
       
       final currentCustom = await TimetableStorage.loadCustomEvents();
       final oldSection = await TimetableStorage.loadSelectedSection();
@@ -255,8 +399,8 @@ class _TimetableScreenState extends State<TimetableScreen> {
 
       final finalEvents = (currentCustom.isNotEmpty && !hasSectionChanged)
           ? currentCustom
-          : coreSectionEvents;
-      debugPrint('Final events count: ${finalEvents.length} (hasSectionChanged=$hasSectionChanged, currentCustom=${currentCustom.length})');
+          : (transcriptMatchedEvents.isNotEmpty ? transcriptMatchedEvents : coreSectionEvents);
+      debugPrint('Final events count: ${finalEvents.length} (hasSectionChanged=$hasSectionChanged, currentCustom=${currentCustom.length}, fromTranscript=${transcriptMatchedEvents.isNotEmpty})');
 
       setState(() {
         _snapshot = parsedSnapshot;
@@ -266,6 +410,13 @@ class _TimetableScreenState extends State<TimetableScreen> {
         _step = 4;
         _isLoading = false;
       });
+
+      if (transcriptMatchedEvents.isNotEmpty && mounted) {
+        CustomToast.showSuccess(
+          context,
+          'Matched $transcriptMatchedCoursesCount of your courses from semester $semester',
+        );
+      }
 
       await TimetableStorage.save(parsedSnapshot);
       await TimetableStorage.saveSelectedDept(dept);
@@ -298,199 +449,58 @@ class _TimetableScreenState extends State<TimetableScreen> {
       _selectedSection = null;
       _selectedBytes = null;
       _selectedFileName = null;
+      _isAutoDownloadedLahore = false;
+      _autoDownloadTitle = null;
       _step = 1;
       _errorMessage = null;
     });
+    _checkCampusAndAutoDownload();
   }
 
   // PDF extract methods removed (moved to dedicated Rechecking Schedule feature)
 
-  Widget _buildAcademicTimetableHeader(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Always show Back/Exit navigation button (pops the screen to return to More)
-            GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                    width: 1,
-                  ),
-                ),
-                child: Icon(
-                  Icons.arrow_back_rounded,
-                  color: isDark ? Colors.white : _ink,
-                  size: 16,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-
-            // Show Step-Back button if we are beyond Step 1 (allows stepping back in the wizard)
-            if (_step > 1 && _step < 4) ...[
-              GestureDetector(
-                onTap: () => setState(() => _step--),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.chevron_left_rounded,
-                        color: isDark ? Colors.grey[400] : _muted,
-                        size: 16,
-                      ),
-                      Text(
-                        'Prev',
-                        style: TextStyle(
-                          color: isDark ? Colors.grey[400] : _muted,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-            ],
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: isDark ? const Color(0xFF334155) : const Color(0xFFBFDBFE),
-                  width: 1,
-                ),
-              ),
-              child: const Icon(
-                Icons.calendar_today_outlined,
-                color: _accent,
-                size: 16,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'Academic Timetable',
-              style: TextStyle(
-                color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1E3A8A),
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-        if (_step == 4)
-          IconButton(
-            icon: Icon(Icons.refresh, color: isDark ? Colors.grey[400] : _muted),
-            tooltip: 'Upload New Timetable',
+  void _confirmReset(bool isDark) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Replace your timetable?'),
+        content: const Text('You\'ll upload a new Excel file. Your current timetable and custom courses will be replaced.'),
+        actions: [
+          TextButton(child: const Text('Cancel'), onPressed: () => Navigator.pop(context)),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: isDark ? AppPalette.dDanger : AppPalette.danger),
             onPressed: () {
-              showDialog(
-                context: context,
-                builder: (context) => AlertDialog(
-                  backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                  title: Text(
-                    'Reset Timetable',
-                    style: TextStyle(color: isDark ? Colors.white : _ink),
-                  ),
-                  content: Text(
-                    'Are you sure you want to upload a new Excel file? This will overwrite your current timetable.',
-                    style: TextStyle(color: isDark ? Colors.grey[300] : _muted),
-                  ),
-                  actions: [
-                    TextButton(
-                      child: const Text('Cancel'),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                    TextButton(
-                      style: TextButton.styleFrom(foregroundColor: Colors.red),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        _resetTimetable();
-                      },
-                      child: const Text('Reset'),
-                    ),
-                  ],
-                ),
-              );
+              Navigator.pop(context);
+              _resetTimetable();
             },
+            child: const Text('Replace'),
           ),
-      ],
-    );
-  }
-
-  Widget _buildTitleSection(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    String title = 'Timetable';
-    String subtitle = 'STEP 1 OF 2 • CONFIGURE EXCEL';
-    
-    switch (_step) {
-      case 1:
-        title = 'Timetable';
-        subtitle = 'STEP 1 OF 2 • CONFIGURE EXCEL';
-        break;
-      case 4:
-        title = 'Weekly Planner';
-        subtitle = _selectedSection ?? 'ACTIVE SCHEDULE';
-        break;
-    }
-    
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            color: isDark ? Colors.white : _ink,
-            fontSize: 36,
-            fontWeight: FontWeight.w400,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          subtitle.toUpperCase(),
-          style: TextStyle(
-            color: isDark ? const Color(0xFFF59E0B) : const Color(0xFFB45309),
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.5,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = isDark ? AppPalette.dText : AppPalette.ink;
+    final muted = isDark ? AppPalette.dMuted : AppPalette.muted;
+
+    final isPlanner = _step == 4;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+      appBar: AppBar(
+        titleSpacing: 4,
+        title: Text(isPlanner ? 'Your week' : 'Set up your timetable'),
+        actions: [
+          if (isPlanner && !_isLoading)
+            IconButton(
+              tooltip: 'Upload a new timetable',
+              icon: const Icon(Icons.upload_file_rounded),
+              onPressed: () => _confirmReset(isDark),
+            ),
+        ],
+      ),
       body: SafeArea(
         bottom: false,
         child: _isLoading
@@ -498,36 +508,36 @@ class _TimetableScreenState extends State<TimetableScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const CircularProgressIndicator(color: _accent),
+                    CircularProgressIndicator(color: _accent),
                     const SizedBox(height: 16),
-                    Text(
-                      'Processing your spreadsheet...',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: isDark ? Colors.white : _ink,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'This might take a moment.',
-                      style: TextStyle(color: isDark ? Colors.grey[400] : _muted),
-                    ),
+                    Text('Reading your spreadsheet…', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: ink)),
+                    const SizedBox(height: 4),
+                    Text('This can take a few seconds.', style: TextStyle(color: muted, fontSize: 13)),
                   ],
                 ),
               )
             : SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildAcademicTimetableHeader(context),
-                    const SizedBox(height: 48),
-                    _buildTitleSection(context),
-                    const SizedBox(height: 36),
+                    if (_step > 1 && _step < 4)
+                      TextButton.icon(
+                        onPressed: () => setState(() => _step--),
+                        icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                        label: const Text('Previous step'),
+                        style: TextButton.styleFrom(foregroundColor: muted),
+                      ),
+                    Text(
+                      isPlanner
+                          ? 'Tap a class for details, or customise your courses'
+                          : 'Load your campus timetable and pick your section',
+                      style: TextStyle(color: muted, fontSize: 14, height: 1.5),
+                    ),
+                    const SizedBox(height: 20),
                     AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
+                      duration: const Duration(milliseconds: 250),
                       child: _buildStepContent(isDark),
                     ),
                   ],
@@ -537,199 +547,128 @@ class _TimetableScreenState extends State<TimetableScreen> {
     );
   }
 
+  Widget _buildSetupWizard() {
+    return TimetableSetupWizard(
+      sectionInputController: _sectionInputController,
+      onPickFile: _pickFile,
+      selectedBytes: _selectedBytes,
+      selectedFileName: _selectedFileName,
+      errorMessage: _errorMessage,
+      onGenerateTimetable: _generateTimetable,
+      isLahoreCampus: _isLahoreCampus,
+      isAutoFetching: _isAutoFetchingLahoreTimetable,
+      isAutoDownloaded: _isAutoDownloadedLahore,
+      autoDownloadTitle: _autoDownloadTitle,
+      onRetryAutoDownload: _fetchLahoreTimetable,
+    );
+  }
+
   Widget _buildStepContent(bool isDark) {
-    switch (_step) {
-      case 1:
-        return TimetableSetupWizard(
-          sectionInputController: _sectionInputController,
-          onPickFile: _pickFile,
-          selectedBytes: _selectedBytes,
-          selectedFileName: _selectedFileName,
-          errorMessage: _errorMessage,
-          onGenerateTimetable: _generateTimetable,
-        );
-      case 4:
-        if (_snapshot == null || _selectedSection == null) return const SizedBox.shrink();
+    if (_step != 4) return _buildSetupWizard();
+    if (_snapshot == null || _selectedSection == null) return const SizedBox.shrink();
 
-        final deptColor = getDeptColor(_selectedDept ?? '');
+    final ink = isDark ? AppPalette.dText : AppPalette.ink;
+    final muted = isDark ? AppPalette.dMuted : AppPalette.muted;
+    final surface = isDark ? AppPalette.dSurface : AppPalette.surface;
 
-        return Column(
-          key: const ValueKey(4),
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Selection summary card
-            Container(
+    Widget segment(String label, int index) {
+      final selected = _activeTab == index;
+      return Expanded(
+        child: Semantics(
+          selected: selected,
+          button: true,
+          child: InkWell(
+            onTap: () => setState(() => _activeTab = index),
+            borderRadius: BorderRadius.circular(12),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(vertical: 9),
               decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF1E293B)
-                    : deptColor.withValues(alpha: 0.05),
+                color: selected ? AppPalette.accent(isDark) : Colors.transparent,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isDark
-                      ? const Color(0xFF334155)
-                      : deptColor.withValues(alpha: 0.15),
-                  width: 1,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                label,
+                style: TextStyle(color: selected ? AppPalette.onAccent(isDark) : muted, fontSize: 13, fontWeight: FontWeight.w500),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      key: const ValueKey(4),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_selectedSection!, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: ink)),
+                    const SizedBox(height: 2),
+                    Text(
+                      [getDeptFullName(_selectedDept ?? ''), _snapshot!.campus].where((s) => s.trim().isNotEmpty).join(', '),
+                      style: TextStyle(color: muted, fontSize: 12),
+                    ),
+                  ],
                 ),
               ),
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: deptColor.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(Icons.school, color: deptColor, size: 28),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _selectedSection!,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white : _ink,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${getDeptFullName(_selectedDept ?? '')} • ${_snapshot!.campus}',
-                          style: TextStyle(
-                            color: isDark ? const Color(0xFF94A3B8) : _muted,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              Icon(Icons.school_outlined, size: 20, color: muted),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: isDark ? AppPalette.dSurface : AppPalette.lSurface,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            children: [
+              segment('Week grid', 0),
+              segment('Customise courses', 1),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _activeTab == 0
+            ? TimetableGridView(
+                customEvents: _customEvents,
+                gridBoundaryKey: _gridBoundaryKey,
+                selectedSection: _selectedSection,
+                snapshot: _snapshot,
+                onExportGridToGallery: _exportGridToGallery,
+                onEventPressed: (event) => _showEventDetailsBottomSheet(event, isDark),
+              )
+            : TimetablePlannerView(
+                selectedDept: _selectedDept,
+                snapshot: _snapshot,
+                selectedSection: _selectedSection,
+                customEvents: _customEvents,
+                onAddCourse: _addCourse,
+                onRemoveCourse: _removeCourse,
+                onChangeCourseSection: _changeCourseSection,
+                isCourseSelected: _isCourseSelected,
+                getSelectedSectionForCourse: _getSelectedSectionForCourse,
+                getAvailableSectionsForCourse: _getAvailableSectionsForCourse,
+                doesSectionClashWithTimetable: _doesSectionClashWithTimetable,
+                sectionMatches: _sectionMatches,
+                formatCourseEventsSubtitle: _formatCourseEventsSubtitle,
               ),
-            ),
-            const SizedBox(height: 16),
-
-            // Sliding Segmented Tab Selector
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => setState(() => _activeTab = 0),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: _activeTab == 0
-                              ? (isDark ? const Color(0xFF334155) : Colors.white)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                          boxShadow: _activeTab == 0
-                              ? [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  )
-                                ]
-                              : null,
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          'Weekly Grid',
-                          style: TextStyle(
-                            color: _activeTab == 0
-                                ? (isDark ? Colors.white : _ink)
-                                : (isDark ? const Color(0xFF94A3B8) : _muted),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => setState(() => _activeTab = 1),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: _activeTab == 1
-                              ? (isDark ? const Color(0xFF334155) : Colors.white)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                          boxShadow: _activeTab == 1
-                              ? [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  )
-                                ]
-                              : null,
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          'Customize & Search',
-                          style: TextStyle(
-                            color: _activeTab == 1
-                                ? (isDark ? Colors.white : _ink)
-                                : (isDark ? const Color(0xFF94A3B8) : _muted),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Tab Content
-            _activeTab == 0
-                ? TimetableGridView(
-                    customEvents: _customEvents,
-                    gridBoundaryKey: _gridBoundaryKey,
-                    selectedSection: _selectedSection,
-                    snapshot: _snapshot,
-                    onExportGridToGallery: _exportGridToGallery,
-                    onEventPressed: (event) => _showEventDetailsBottomSheet(event, isDark),
-                  )
-                : TimetablePlannerView(
-                    selectedDept: _selectedDept,
-                    snapshot: _snapshot,
-                    selectedSection: _selectedSection,
-                    customEvents: _customEvents,
-                    onAddCourse: _addCourse,
-                    onRemoveCourse: _removeCourse,
-                    onChangeCourseSection: _changeCourseSection,
-                    isCourseSelected: _isCourseSelected,
-                    getSelectedSectionForCourse: _getSelectedSectionForCourse,
-                    getAvailableSectionsForCourse: _getAvailableSectionsForCourse,
-                    doesSectionClashWithTimetable: _doesSectionClashWithTimetable,
-                    sectionMatches: _sectionMatches,
-                    formatCourseEventsSubtitle: _formatCourseEventsSubtitle,
-                  ),
-          ],
-        );
-      default:
-        return TimetableSetupWizard(
-          sectionInputController: _sectionInputController,
-          onPickFile: _pickFile,
-          selectedBytes: _selectedBytes,
-          selectedFileName: _selectedFileName,
-          errorMessage: _errorMessage,
-          onGenerateTimetable: _generateTimetable,
-        );
-    }
+      ],
+    );
   }
 
   void _showEventDetailsBottomSheet(TimetableDayEvent event, bool isDark) {
@@ -737,9 +676,9 @@ class _TimetableScreenState extends State<TimetableScreen> {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+      backgroundColor: isDark ? AppPalette.dSurface : Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (context) {
         return SafeArea(
@@ -756,15 +695,15 @@ class _TimetableScreenState extends State<TimetableScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: deptColor.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
                         event.section,
-                        style: TextStyle(color: deptColor, fontWeight: FontWeight.bold),
+                        style: TextStyle(fontFamily: 'Manrope', color: deptColor, fontWeight: FontWeight.w600),
                       ),
                     ),
                     IconButton(
-                      icon: Icon(Icons.close, color: isDark ? Colors.grey[400] : Colors.grey[700]),
+                      icon: Icon(Icons.close, color: isDark ? AppPalette.dFaint : AppPalette.muted),
                       onPressed: () => Navigator.pop(context),
                     ),
                   ],
@@ -774,20 +713,20 @@ class _TimetableScreenState extends State<TimetableScreen> {
                   event.course,
                   style: TextStyle(
                     fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : _ink,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? AppPalette.dText : _ink,
                   ),
                 ),
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    Icon(Icons.access_time, color: isDark ? Colors.grey[400] : Colors.grey, size: 20),
+                    Icon(Icons.access_time, color: isDark ? AppPalette.dFaint : AppPalette.faint, size: 20),
                     const SizedBox(width: 8),
                     Text(
                       '${event.day} • ${event.time}',
                       style: TextStyle(
                         fontSize: 15,
-                        color: isDark ? const Color(0xFFCBD5E1) : Colors.black87,
+                        color: isDark ? AppPalette.dText2 : AppPalette.ink,
                       ),
                     ),
                   ],
@@ -795,14 +734,14 @@ class _TimetableScreenState extends State<TimetableScreen> {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Icon(Icons.room, color: isDark ? Colors.grey[400] : Colors.grey, size: 20),
+                    Icon(Icons.room, color: isDark ? AppPalette.dFaint : AppPalette.faint, size: 20),
                     const SizedBox(width: 8),
                     Text(
                       'Room: ${event.room}',
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: isDark ? const Color(0xFFCBD5E1) : Colors.black87,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? AppPalette.dText2 : AppPalette.ink,
                       ),
                     ),
                   ],
@@ -810,13 +749,13 @@ class _TimetableScreenState extends State<TimetableScreen> {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Icon(Icons.person, color: isDark ? Colors.grey[400] : Colors.grey, size: 20),
+                    Icon(Icons.person, color: isDark ? AppPalette.dFaint : AppPalette.faint, size: 20),
                     const SizedBox(width: 8),
                     Text(
                       'Teacher: ${event.teacher}',
                       style: TextStyle(
                         fontSize: 15,
-                        color: isDark ? const Color(0xFFCBD5E1) : Colors.black87,
+                        color: isDark ? AppPalette.dText2 : AppPalette.ink,
                       ),
                     ),
                   ],
@@ -827,14 +766,11 @@ class _TimetableScreenState extends State<TimetableScreen> {
                   height: 48,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: isDark ? const Color(0xFF7F1D1D).withValues(alpha: 0.3) : Colors.red.shade50,
-                      foregroundColor: isDark ? const Color(0xFFFCA5A5) : Colors.red,
+                      backgroundColor: isDark ? AppPalette.dDangerSoft.withValues(alpha: 0.3) : AppPalette.dangerSoft,
+                      foregroundColor: isDark ? AppPalette.dDanger : AppPalette.danger,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(
-                          color: isDark ? const Color(0xFF991B1B) : Colors.red.shade200,
-                        ),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                     onPressed: () async {
@@ -848,7 +784,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
                         SizedBox(width: 8),
                         Text(
                           'Remove from Timetable',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                          style: TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ],
                     ),
@@ -1108,7 +1044,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
         throw Exception("Could not locate timetable boundary renderer.");
       }
 
-      final image = await boundary.toImage(pixelRatio: 3.0);
+      final image = await boundary.toImage(pixelRatio: 3.5);
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       if (byteData == null) {
         if (mounted) Navigator.pop(context);
@@ -1123,7 +1059,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
       await Gal.putImageBytes(pngBytes);
 
       if (mounted) {
-        CustomToast.showSuccess(context, 'Timetable image saved to your gallery! 📸');
+        CustomToast.showSuccess(context, 'Timetable saved to your gallery');
       }
     } catch (e) {
       debugPrint("Export to gallery error: $e");
@@ -1157,6 +1093,113 @@ class _TimetableScreenState extends State<TimetableScreen> {
 
     final ratio = sectionsWithThisCourse.length / allSectionsInDeptSem.length;
     return ratio >= 0.7;
+  }
+
+  bool _doesCourseMatch(String timetableCourse, String transcriptCourseName, String transcriptCourseCode) {
+    final tt = _normalizeCourseString(timetableCourse);
+    final name = _normalizeCourseString(transcriptCourseName);
+    final code = _normalizeCode(transcriptCourseCode);
+
+    if (tt.isEmpty) return false;
+
+    // 1. Exact match
+    if (tt == name) return true;
+
+    // 2. Code match (e.g. "CS3001" or "CS-3001" in timetable course string)
+    if (code.isNotEmpty) {
+      final ttCode = _normalizeCode(timetableCourse);
+      if (ttCode.contains(code) || tt.contains(code)) return true;
+    }
+
+    // 3. Substring containment
+    if (name.isNotEmpty) {
+      if (tt.contains(name) || name.contains(tt)) return true;
+    }
+
+    // 4. Token / Word overlap (e.g. "Parallel and Distributed Computing" vs "Parallel & Distributed Computing")
+    final ttWords = tt.split(' ').where((w) => w.length > 2 && w != 'and' && w != 'the' && w != 'for').toSet();
+    final nameWords = name.split(' ').where((w) => w.length > 2 && w != 'and' && w != 'the' && w != 'for').toSet();
+    if (ttWords.isNotEmpty && nameWords.isNotEmpty) {
+      final common = ttWords.intersection(nameWords);
+      final ratio = common.length / nameWords.length;
+      if (ratio >= 0.5) return true;
+    }
+
+    // 5. Acronym match (e.g. "PDC" for "Parallel and Distributed Computing")
+    if (nameWords.length >= 2) {
+      final acronym = nameWords.map((w) => w[0]).join();
+      if (tt == acronym) return true;
+    }
+
+    return false;
+  }
+
+  String _normalizeCourseString(String text) {
+    return text
+        .toLowerCase()
+        .replaceAll('&', 'and')
+        .replaceAll(RegExp(r'\(.*?\)'), '')
+        .replaceAll(RegExp(r'[^a-z0-9\s]'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  String _normalizeCode(String code) {
+    return code.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '').trim();
+  }
+
+  String _resolveCourseSection(
+    String rawSection, {
+    required String defaultDept,
+    required int defaultSemester,
+    required String defaultSection,
+  }) {
+    final clean = rawSection.trim().toUpperCase().replaceAll(' ', '');
+    if (clean.isEmpty) return defaultSection;
+
+    // Pattern 1: Full section e.g. "BCS-7B" or "CS-7B" or "SE-6A"
+    final fullRegex = RegExp(r'^([A-Za-z]+)-?([0-9]+)([A-Za-z]*[0-9]*)$');
+    final fullMatch = fullRegex.firstMatch(clean);
+    if (fullMatch != null) {
+      final rawDept = fullMatch.group(1)!;
+      final sem = fullMatch.group(2)!;
+      final letter = fullMatch.group(3) ?? '';
+      final mappedDept = _deptMapping[rawDept] ?? rawDept;
+      return '$mappedDept-$sem$letter';
+    }
+
+    // Pattern 2: e.g. "7B" or "7B1"
+    final semLetterRegex = RegExp(r'^([0-9]+)([A-Za-z]+[0-9]*)$');
+    final semLetterMatch = semLetterRegex.firstMatch(clean);
+    if (semLetterMatch != null) {
+      final sem = semLetterMatch.group(1)!;
+      final letter = semLetterMatch.group(2)!;
+      return '$defaultDept-$sem$letter';
+    }
+
+    // Pattern 3: e.g. "B" or "B1" or "A"
+    final letterOnlyRegex = RegExp(r'^([A-Za-z]+[0-9]*)$');
+    final letterOnlyMatch = letterOnlyRegex.firstMatch(clean);
+    if (letterOnlyMatch != null) {
+      final letter = letterOnlyMatch.group(1)!;
+      return '$defaultDept-$defaultSemester$letter';
+    }
+
+    return defaultSection;
+  }
+
+  String _getOrdinal(int number) {
+    switch (number) {
+      case 1: return '1st';
+      case 2: return '2nd';
+      case 3: return '3rd';
+      case 4: return '4th';
+      case 5: return '5th';
+      case 6: return '6th';
+      case 7: return '7th';
+      case 8: return '8th';
+      default: return '${number}th';
+    }
   }
 }
 

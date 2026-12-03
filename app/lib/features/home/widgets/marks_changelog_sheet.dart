@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../models/marks_changelog.dart';
 import '../../../../services/marks_changelog_storage.dart';
 import '../../../../services/marks_storage.dart';
+import 'package:app/theme/app_palette.dart';
 
 class MarksChangelogSheet extends StatefulWidget {
   final List<MarksChangelogEntry> entries;
@@ -20,6 +21,7 @@ class MarksChangelogSheet extends StatefulWidget {
   }) {
     return showModalBottomSheet(
       context: context,
+      showDragHandle: false,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => MarksChangelogSheet(
@@ -34,9 +36,9 @@ class MarksChangelogSheet extends StatefulWidget {
 }
 
 class _MarksChangelogSheetState extends State<MarksChangelogSheet> {
-  static const Color _accent = Color(0xFF2563EB);
-  static const Color _ink = Color(0xFF0F172A);
-  static const Color _muted = Color(0xFF6B7280);
+  static Color get _accent => AppPalette.accentNow;
+  static Color get _ink => AppPalette.isDarkNow ? AppPalette.dText : AppPalette.ink;
+  static Color get _muted => AppPalette.isDarkNow ? AppPalette.dMuted : AppPalette.muted;
 
   Future<void> _clearChangelog() async {
     await MarksChangelogStorage.clear();
@@ -58,17 +60,16 @@ class _MarksChangelogSheetState extends State<MarksChangelogSheet> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final inkColor = isDark ? Colors.white : _ink;
-    final borderCol = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final cardBg = isDark ? AppPalette.dSurface : Colors.white;
+    final inkColor = isDark ? AppPalette.dText : _ink;
 
     return Container(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.75,
       ),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        color: isDark ? AppPalette.dBg : AppPalette.bg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -98,25 +99,25 @@ class _MarksChangelogSheetState extends State<MarksChangelogSheet> {
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         color: _accent.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.notifications_active_rounded, color: _accent, size: 20),
+                      child: Icon(Icons.notifications_active_rounded, color: _accent, size: 20),
                     ),
                     const SizedBox(width: 12),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Recent Marks Updates',
+                          'Recent marks updates',
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w600,
                             color: inkColor,
                           ),
                         ),
                         Text(
                           '${widget.entries.length} recent changes detected',
-                          style: const TextStyle(fontSize: 12, color: _muted),
+                          style: TextStyle(fontSize: 12, color: _muted),
                         ),
                       ],
                     ),
@@ -124,9 +125,9 @@ class _MarksChangelogSheetState extends State<MarksChangelogSheet> {
                 ),
                 TextButton(
                   onPressed: _clearChangelog,
-                  child: const Text(
-                    'Clear All',
-                    style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.bold, fontSize: 13),
+                  child: Text(
+                    'Clear all',
+                    style: TextStyle(color: AppPalette.danger, fontWeight: FontWeight.w600, fontSize: 13),
                   ),
                 ),
               ],
@@ -148,8 +149,7 @@ class _MarksChangelogSheetState extends State<MarksChangelogSheet> {
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: cardBg,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: borderCol),
+                    borderRadius: BorderRadius.circular(22),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -158,13 +158,13 @@ class _MarksChangelogSheetState extends State<MarksChangelogSheet> {
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: isUpdated
-                              ? Colors.amber.withOpacity(0.12)
-                              : const Color(0xFF10B981).withOpacity(0.12),
+                              ? AppPalette.warning.withOpacity(0.12)
+                              : AppPalette.success.withOpacity(0.12),
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
                           isUpdated ? Icons.edit_note_rounded : Icons.add_chart_rounded,
-                          color: isUpdated ? Colors.amber.shade700 : const Color(0xFF10B981),
+                          color: isUpdated ? AppPalette.warning : AppPalette.success,
                           size: 20,
                         ),
                       ),
@@ -180,7 +180,7 @@ class _MarksChangelogSheetState extends State<MarksChangelogSheet> {
                                   child: Text(
                                     entry.courseTitle,
                                     style: TextStyle(
-                                      fontWeight: FontWeight.bold,
+                                      fontWeight: FontWeight.w600,
                                       fontSize: 13,
                                       color: inkColor,
                                     ),
@@ -190,14 +190,14 @@ class _MarksChangelogSheetState extends State<MarksChangelogSheet> {
                                 ),
                                 Text(
                                   _formatTime(entry.timestamp),
-                                  style: const TextStyle(fontSize: 10, color: _muted),
+                                  style: TextStyle(fontSize: 11, color: _muted),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 4),
                             Text(
                               entry.itemNo,
-                              style: const TextStyle(fontSize: 12, color: _muted, fontWeight: FontWeight.w500),
+                              style: TextStyle(fontSize: 12, color: _muted, fontWeight: FontWeight.w500),
                             ),
                             const SizedBox(height: 6),
                             Row(
@@ -206,18 +206,18 @@ class _MarksChangelogSheetState extends State<MarksChangelogSheet> {
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(
                                     color: isUpdated
-                                        ? Colors.amber.withOpacity(0.1)
-                                        : const Color(0xFF10B981).withOpacity(0.1),
-                                    borderRadius: BorderRadius.circular(6),
+                                        ? AppPalette.warning.withOpacity(0.1)
+                                        : AppPalette.success.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Text(
                                     isUpdated
-                                        ? '${entry.oldObtained ?? "?"} ➔ ${entry.newObtained} / ${entry.total}'
+                                        ? '${entry.oldObtained ?? "?"} → ${entry.newObtained} / ${entry.total}'
                                         : '${entry.newObtained} / ${entry.total}',
                                     style: TextStyle(
                                       fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: isUpdated ? Colors.amber.shade800 : const Color(0xFF10B981),
+                                      fontWeight: FontWeight.w600,
+                                      color: isUpdated ? AppPalette.warningDeep : AppPalette.success,
                                     ),
                                   ),
                                 ),
@@ -247,10 +247,10 @@ class _MarksChangelogSheetState extends State<MarksChangelogSheet> {
                   style: FilledButton.styleFrom(
                     backgroundColor: _accent,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(22),
                     ),
                   ),
-                  child: const Text('Acknowledge & Close', style: TextStyle(fontWeight: FontWeight.bold)),
+                  child: const Text('Acknowledge & Close', style: TextStyle(fontWeight: FontWeight.w600)),
                 ),
               ),
             ),

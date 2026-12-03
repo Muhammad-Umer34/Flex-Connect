@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:app/theme/app_palette.dart';
+import 'package:app/theme/tones.dart';
+import 'package:app/widgets/hero_card.dart';
 
 class RelativeGradingCalculatorScreen extends StatefulWidget {
   const RelativeGradingCalculatorScreen({super.key});
@@ -18,18 +21,8 @@ class _RelativeGradingCalculatorScreenState
   int? _roundedMca;
   int? _roundedScore;
   String? _grade;
-  Color _gradeColor = Colors.grey;
 
-  static const Color _accent = Color(0xFF0F766E); // Teal Accent
 
-  Color get _ink => Theme.of(context).brightness == Brightness.dark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-  Color get _muted => Theme.of(context).brightness == Brightness.dark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
-  Color get _flatBg => Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
-  Color get _flatBorder => Theme.of(context).brightness == Brightness.dark ? const Color(0xFF334155) : const Color(0xFFF1F5F9);
-  Color get _cardBg => Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E293B) : Colors.white;
-  Color get _inputBorder => Theme.of(context).brightness == Brightness.dark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
-  Color get _headerSub => Theme.of(context).brightness == Brightness.dark ? const Color(0xFF2DD4BF) : const Color(0xFF115E59);
-  Color get _iconBg => Theme.of(context).brightness == Brightness.dark ? const Color(0xFF0F766E).withValues(alpha: 0.15) : const Color(0xFFCCFBF1);
 
   // The NUCES Official Relative Grading Scheme Table (effective Spring 2020)
   // Maps Rounded MCA (30 to 91) to thresholds for:
@@ -138,7 +131,6 @@ class _RelativeGradingCalculatorScreenState
         _roundedMca = null;
         _roundedScore = null;
         _grade = 'Invalid';
-        _gradeColor = const Color(0xFFEF4444); // Red
       });
       return;
     }
@@ -157,28 +149,26 @@ class _RelativeGradingCalculatorScreenState
         _roundedMca = mcaRounded;
         _roundedScore = scoreRounded;
         _grade = 'Invalid';
-        _gradeColor = const Color(0xFFEF4444);
       });
       return;
     }
 
     String grade = 'F';
-    Color color = const Color(0xFFEF4444); // Red for F
 
     // Thresholds:
     // 0: F_max, 1: D, 2: D+, 3: C-, 4: C, 5: C+, 6: B-, 7: B, 8: B+, 9: A-, 10: A, 11: A+
     final Map<int, Map<String, dynamic>> mapping = {
-      11: {'grade': 'A+', 'color': const Color(0xFF10B981)},
-      10: {'grade': 'A', 'color': const Color(0xFF10B981)},
-      9: {'grade': 'A-', 'color': const Color(0xFF10B981)},
-      8: {'grade': 'B+', 'color': const Color(0xFF0F766E)}, // Teal
-      7: {'grade': 'B', 'color': const Color(0xFF0F766E)},
-      6: {'grade': 'B-', 'color': const Color(0xFF0F766E)},
-      5: {'grade': 'C+', 'color': const Color(0xFF6366F1)}, // Indigo
-      4: {'grade': 'C', 'color': const Color(0xFF6366F1)},
-      3: {'grade': 'C-', 'color': const Color(0xFF6366F1)},
-      2: {'grade': 'D+', 'color': const Color(0xFFF59E0B)}, // Amber
-      1: {'grade': 'D', 'color': const Color(0xFFF59E0B)},
+      11: {'grade': 'A+', 'color': AppPalette.success},
+      10: {'grade': 'A', 'color': AppPalette.success},
+      9: {'grade': 'A-', 'color': AppPalette.success},
+      8: {'grade': 'B+', 'color': AppPalette.success}, // Teal
+      7: {'grade': 'B', 'color': AppPalette.success},
+      6: {'grade': 'B-', 'color': AppPalette.success},
+      5: {'grade': 'C+', 'color': AppPalette.accentNow}, // Indigo
+      4: {'grade': 'C', 'color': AppPalette.accentNow},
+      3: {'grade': 'C-', 'color': AppPalette.accentNow},
+      2: {'grade': 'D+', 'color': AppPalette.warning}, // Amber
+      1: {'grade': 'D', 'color': AppPalette.warning},
     };
 
     // Check starting from A+ down to D
@@ -187,7 +177,6 @@ class _RelativeGradingCalculatorScreenState
       final val = row[index];
       if (val != null && scoreRounded >= val) {
         grade = mapping[index]!['grade'] as String;
-        color = mapping[index]!['color'] as Color;
         matched = true;
         break;
       }
@@ -195,7 +184,6 @@ class _RelativeGradingCalculatorScreenState
 
     if (!matched) {
       grade = 'F';
-      color = const Color(0xFFEF4444);
     }
 
     setState(() {
@@ -204,7 +192,6 @@ class _RelativeGradingCalculatorScreenState
       _roundedMca = mcaRounded;
       _roundedScore = scoreRounded;
       _grade = grade;
-      _gradeColor = color;
     });
   }
 
@@ -220,7 +207,7 @@ class _RelativeGradingCalculatorScreenState
       final grade = gradesList[i];
       if (grade == 'F') {
         final fMax = row[0]!;
-        ranges.add({'grade': 'F', 'range': '≤ $fMax%'});
+        ranges.add({'grade': 'F', 'range': '$fMax% and below'});
         continue;
       }
 
@@ -239,13 +226,13 @@ class _RelativeGradingCalculatorScreenState
       }
 
       if (nextThreshold == null) {
-        ranges.add({'grade': grade, 'range': '≥ $threshold%'});
+        ranges.add({'grade': grade, 'range': '$threshold% and above'});
       } else {
         final maxVal = nextThreshold - 1;
         if (maxVal == threshold) {
           ranges.add({'grade': grade, 'range': '$threshold%'});
         } else {
-          ranges.add({'grade': grade, 'range': '$threshold - $maxVal%'});
+          ranges.add({'grade': grade, 'range': '$threshold% to $maxVal%'});
         }
       }
     }
@@ -253,377 +240,119 @@ class _RelativeGradingCalculatorScreenState
     return ranges.reversed.toList();
   }
 
-  Widget _buildCalculatorHeader(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: _cardBg,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: _inputBorder, width: 1),
-                ),
-                child: Icon(
-                  Icons.arrow_back_rounded,
-                  color: _ink,
-                  size: 16,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: _iconBg,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: _accent.withValues(alpha: 0.3), width: 1),
-              ),
-              child: const Icon(
-                Icons.analytics_outlined,
-                color: _accent,
-                size: 16,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'Academic Utilities',
-              style: TextStyle(
-                color: _headerSub,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTitleSection(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Relative Calculator',
-          style: TextStyle(
-            color: _ink,
-            fontSize: 36,
-            fontWeight: FontWeight.w400,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'NUCES RELATIVE POLICY (SPRING 2020)',
-          style: TextStyle(
-            color: Color(0xFFF59E0B),
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.5,
-          ),
-        ),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final showResult = _grade != null;
-    final mcaForTable = _roundedMca != null ? _roundedMca!.clamp(30, 91) : 50;
-    final ranges = _getGradeRanges(mcaForTable);
+    final t = Tones.of(context);
+    final valid = _grade != null && _grade != 'Invalid';
+    final tableMca = _roundedMca != null ? _roundedMca!.clamp(30, 91) : 50;
+    final ranges = _getGradeRanges(tableMca);
+
+    String? clampNote;
+    if (valid && _roundedMca! < 30) {
+      clampNote = 'Class Average rounded to $_roundedMca is below 30, so the table for 30 is used.';
+    } else if (valid && _roundedMca! > 91) {
+      clampNote = 'Class Average rounded to $_roundedMca is above 91, so the table for 91 is used.';
+    }
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
-        bottom: false,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildCalculatorHeader(context),
-              const SizedBox(height: 48),
-              _buildTitleSection(context),
-              const SizedBox(height: 36),
-
-              // Inputs Container
-              Container(
-                decoration: BoxDecoration(
-                  color: _flatBg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _flatBorder, width: 1),
-                ),
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // MCA Input
-                    Text(
-                      'MEAN CLASS AVERAGE (MCA) (%)',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: _muted,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _mcaController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      style: TextStyle(color: _ink, fontSize: 16, fontWeight: FontWeight.w500),
-                      decoration: InputDecoration(
-                        hintText: 'Enter class average (e.g. 50.4)',
-                        hintStyle: TextStyle(color: _muted, fontSize: 14, fontWeight: FontWeight.normal),
-                        prefixIcon: const Icon(Icons.people_outline, color: _accent, size: 18),
-                        fillColor: _cardBg,
-                        filled: true,
-                        suffixIcon: _mcaController.text.isNotEmpty
-                            ? IconButton(
-                                icon: Icon(Icons.clear, color: _muted),
-                                onPressed: () => _mcaController.clear(),
-                              )
-                            : null,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: _inputBorder),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: _inputBorder),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(color: _accent),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // Score Input
-                    Text(
-                      'YOUR COURSE SCORE (%)',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: _muted,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _scoreController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      style: TextStyle(color: _ink, fontSize: 16, fontWeight: FontWeight.w500),
-                      decoration: InputDecoration(
-                        hintText: 'Enter your total marks (e.g. 62.6)',
-                        hintStyle: TextStyle(color: _muted, fontSize: 14, fontWeight: FontWeight.normal),
-                        prefixIcon: const Icon(Icons.percent, color: _accent, size: 18),
-                        fillColor: _cardBg,
-                        filled: true,
-                        suffixIcon: _scoreController.text.isNotEmpty
-                            ? IconButton(
-                                icon: Icon(Icons.clear, color: _muted),
-                                onPressed: () => _scoreController.clear(),
-                              )
-                            : null,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: _inputBorder),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: _inputBorder),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(color: _accent),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              // Results box
-              if (_grade != null) ...[
-                Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: _grade == 'Invalid' ? const Color(0xFFFEF2F2) : _gradeColor.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: _grade == 'Invalid' ? const Color(0xFFFCA5A5) : _gradeColor.withValues(alpha: 0.25),
-                      width: 1,
-                    ),
-                  ),
-                  padding: const EdgeInsets.all(16),
-                  child: _grade == 'Invalid'
-                      ? Row(
-                          children: [
-                            const Icon(Icons.error_outline_rounded, color: Color(0xFFEF4444)),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Text(
-                                'Please enter valid values. MCA must be between 30 and 91, and Marks between 0 and 100.',
-                                style: TextStyle(color: Color(0xFF991B1B), fontSize: 13),
-                              ),
-                            ),
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            Container(
-                              width: 64,
-                              height: 64,
-                              decoration: BoxDecoration(
-                                color: _gradeColor.withValues(alpha: 0.12),
-                                shape: BoxShape.circle,
-                                border: Border.all(color: _gradeColor.withValues(alpha: 0.3), width: 1),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                _grade!,
-                                style: TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w800,
-                                  color: _gradeColor,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'CALCULATED GRADE',
-                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: _muted),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Grade ${_grade!} assigned',
-                                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _ink),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'MCA: ${_inputMca!.toStringAsFixed(1)}% (rounded to $_roundedMca%)\nYour Marks: ${_inputScore!.toStringAsFixed(1)}% (rounded to $_roundedScore%)',
-                                    style: TextStyle(fontSize: 12, color: _muted, height: 1.3),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
-                const SizedBox(height: 32),
+      appBar: AppBar(
+        titleSpacing: 4,
+        title: Text('Relative grade', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: t.ink)),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+        children: [
+          Text(
+            'Estimate your grade from the class average (MCA), using the NUCES relative policy (Spring 2020).',
+            style: TextStyle(fontSize: 14, color: t.muted, height: 1.5),
+          ),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(color: HeroCard.fill(t.isDark), borderRadius: BorderRadius.circular(22)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('What grade will I get?', style: TextStyle(fontSize: 13, color: HeroCard.sub)),
+                const SizedBox(height: 6),
+                Text(valid ? _grade! : '—', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.15, color: HeroCard.fg)),
+                const SizedBox(height: 4),
+                Text(valid ? 'Class average $_inputMca% rounds to $_roundedMca%. Yours $_inputScore% rounds to $_roundedScore%.' : 'Type the class average and your percentage below', style: TextStyle(fontSize: 13, height: 1.45, color: HeroCard.sub)),
               ],
-
-              // Dynamic threshold reference title
-              Text(
-                'RELATIVE SCALING AT MCA = $mcaForTable%',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: _muted,
-                  letterSpacing: 1.5,
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Dynamic table
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _mcaController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            style: TextStyle(fontSize: 18, color: t.ink),
+            decoration: const InputDecoration(labelText: 'Class average (MCA)', hintText: '58.4', suffixText: '%'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _scoreController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            style: TextStyle(fontSize: 18, color: t.ink),
+            decoration: const InputDecoration(labelText: 'Your total percentage', hintText: '73.6', suffixText: '%'),
+          ),
+          const SizedBox(height: 16),
+          if (_grade == 'Invalid')
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: t.dangerSoft, borderRadius: BorderRadius.circular(14)),
+              child: Text('Please enter valid percentages between 0 and 100.', style: TextStyle(fontSize: 13, color: t.danger)),
+            ),
+          if (clampNote != null) ...[
+              const SizedBox(height: 10),
               Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _flatBorder, width: 1),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Table(
-                    border: TableBorder.all(
-                      color: _flatBorder,
-                      width: 0.8,
-                    ),
-                    children: [
-                      // Header Row
-                      TableRow(
-                        decoration: BoxDecoration(color: _flatBg),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: t.warningSoft, borderRadius: BorderRadius.circular(14)),
+                child: Text(clampNote, style: TextStyle(fontSize: 13, color: t.warning, height: 1.4)),
+              ),
+            ],
+          const SizedBox(height: 28),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(child: Text('Grading scale', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: t.ink))),
+              Text('For a class average of $tableMca%', style: TextStyle(fontSize: 13, color: t.muted)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(22)),
+            child: Column(
+              children: [
+                for (var i = 0; i < ranges.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: t.border),
+                  Builder(builder: (context) {
+                    final r = ranges[i];
+                    final mine = valid && r['grade'] == _grade;
+                    final unused = r['range'] == '-';
+                    return Container(
+                      color: mine ? t.accentSoft : null,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                      child: Row(
                         children: [
-                          TableCell(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                              child: Text(
-                                'Course Score Range (%)',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: _ink),
-                              ),
+                          Expanded(
+                            child: Text(
+                              unused ? 'Not awarded at this average' : r['range']!,
+                              style: TextStyle(fontSize: 14, color: unused ? t.faint : t.ink),
                             ),
                           ),
-                          TableCell(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                              child: Text(
-                                'Letter Grade',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: _ink),
-                              ),
-                            ),
+                          Text(
+                            r['grade']!,
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: mine ? t.accent : (unused ? t.faint : t.ink)),
                           ),
                         ],
                       ),
-                      // Dynamic Data Rows
-                      ...ranges.map((row) {
-                        final isUsersGrade = showResult && _grade == row['grade'] && _grade != 'Invalid';
-                        return TableRow(
-                          decoration: BoxDecoration(
-                            color: isUsersGrade ? _gradeColor.withValues(alpha: 0.1) : null,
-                          ),
-                          children: [
-                            TableCell(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-                                child: Text(
-                                  row['range']!,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: _ink,
-                                    fontWeight: isUsersGrade ? FontWeight.bold : FontWeight.normal,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            TableCell(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-                                child: Text(
-                                  row['grade']!,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                    color: isUsersGrade ? _gradeColor : _accent,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      }),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+                    );
+                  }),
+                ],
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

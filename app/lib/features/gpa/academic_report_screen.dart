@@ -6,6 +6,8 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../models/transcript_models.dart';
+import 'package:app/theme/app_palette.dart';
+import 'package:app/widgets/hero_card.dart';
 
 class AcademicReportScreen extends StatefulWidget {
   final TranscriptSnapshot snapshot;
@@ -212,10 +214,9 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
       context: context,
       barrierDismissible: false,
       builder: (BuildContext context) {
-        return const Dialog(
-          backgroundColor: Colors.white,
+        return Dialog(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(16)),
+            borderRadius: BorderRadius.all(Radius.circular(26)),
           ),
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: 24, horizontal: 20),
@@ -223,21 +224,21 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
+                  valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).colorScheme.primary),
                 ),
                 SizedBox(height: 20),
                 Text(
                   'Generating PDF Report...',
                   style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
+                    fontWeight: FontWeight.w600,
+                    color: AppPalette.ink,
                     fontSize: 16,
                   ),
                 ),
                 SizedBox(height: 6),
                 Text(
                   'Compiling academic index records',
-                  style: TextStyle(color: Colors.grey, fontSize: 13),
+                  style: TextStyle(color: AppPalette.faint, fontSize: 13),
                 ),
               ],
             ),
@@ -265,8 +266,8 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Row(
-                children: const [
-                  Icon(Icons.check_circle_outline, color: Colors.white),
+                children: [
+                  Icon(Icons.check_circle_outline, color: AppPalette.onAccentNow),
                   SizedBox(width: 12),
                   Text(
                     'Academic_Report.pdf saved successfully!',
@@ -274,10 +275,10 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
                   ),
                 ],
               ),
-              backgroundColor: const Color(0xFF10B981),
+              backgroundColor: AppPalette.success,
               behavior: SnackBarBehavior.floating,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(14),
               ),
             ),
           );
@@ -289,7 +290,7 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error saving PDF: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppPalette.danger,
           ),
         );
       }
@@ -491,10 +492,9 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
       context: context,
       barrierDismissible: false,
       builder: (BuildContext context) {
-        return const Dialog(
-          backgroundColor: Colors.white,
+        return Dialog(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(16)),
+            borderRadius: BorderRadius.all(Radius.circular(26)),
           ),
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: 24, horizontal: 20),
@@ -502,21 +502,21 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2563EB)),
+                  valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).colorScheme.primary),
                 ),
                 SizedBox(height: 20),
                 Text(
                   'Generating PDF Report...',
                   style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
+                    fontWeight: FontWeight.w600,
+                    color: AppPalette.ink,
                     fontSize: 16,
                   ),
                 ),
                 SizedBox(height: 6),
                 Text(
                   'Compiling academic index records',
-                  style: TextStyle(color: Colors.grey, fontSize: 13),
+                  style: TextStyle(color: AppPalette.faint, fontSize: 13),
                 ),
               ],
             ),
@@ -548,7 +548,7 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error sharing PDF: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppPalette.danger,
           ),
         );
       }
@@ -573,70 +573,45 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
     }
 
     return Scaffold(
-      backgroundColor: isDark
-          ? const Color(0xFF0F172A)
-          : const Color(0xFFFCFCFC),
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        foregroundColor: isDark ? Colors.white : Colors.black87,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text(
-          'Academic Report',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
-      ),
+      backgroundColor: isDark ? AppPalette.dBg : AppPalette.lBg,
+      appBar: AppBar(titleSpacing: 4, title: const Text('Academic report')),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 40),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Academic Performance\nReport',
-              style: TextStyle(
-                color: Color(0xFF0F172A),
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                height: 1.25,
-                letterSpacing: -0.5,
-              ),
-            ),
-            const SizedBox(height: 8),
             Text(
               periodText,
-              style: const TextStyle(
-                color: Color(0xFF6B7280),
+              style: TextStyle(
+                color: AppPalette.muted,
                 fontSize: 13,
                 height: 1.4,
               ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 20),
 
             // Card 1: Cumulative GPA
-            _buildReportCard(
+            HeroCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'CUMULATIVE GPA',
+                  Text(
+                    'Cumulative GPA',
                     style: TextStyle(
-                      color: Color(0xFF9CA3AF),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
+                      color: HeroCard.sub,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0,
                     ),
                   ),
                   const SizedBox(height: 12),
                   Text(
                     _cumulativeGpa.toStringAsFixed(2),
-                    style: const TextStyle(
-                      color: Color(0xFF2563EB),
+                    style: TextStyle(
+                      color: HeroCard.fg,
                       fontSize: 48,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                       letterSpacing: -1.0,
                     ),
                   ),
@@ -652,22 +627,22 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'TOTAL CREDITS EARNED',
+                  Text(
+                    'Total credits earned',
                     style: TextStyle(
-                      color: Color(0xFF9CA3AF),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
+                      color: AppPalette.faint,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0,
                     ),
                   ),
                   const SizedBox(height: 12),
                   Text(
                     _totalCreditsEarned.toStringAsFixed(1),
-                    style: const TextStyle(
-                      color: Color(0xFF0F172A),
+                    style: TextStyle(
+                      color: AppPalette.ink,
                       fontSize: 48,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                       letterSpacing: -1.0,
                     ),
                   ),
@@ -677,17 +652,17 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
                     child: LinearProgressIndicator(
                       value: _degreeCompletionPercent,
                       minHeight: 6,
-                      backgroundColor: const Color(0xFFE2E8F0),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        Color(0xFF2563EB),
+                      backgroundColor: AppPalette.border,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        Theme.of(context).colorScheme.primary,
                       ),
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${(_degreeCompletionPercent * 100).toStringAsFixed(0)}% of Degree Completion',
-                    style: const TextStyle(
-                      color: Color(0xFF6B7280),
+                    '${(_degreeCompletionPercent * 100).toStringAsFixed(0)}% of degree completed',
+                    style: TextStyle(
+                      color: AppPalette.muted,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -702,44 +677,44 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'GRADE DISTRIBUTION',
+                  Text(
+                    'Grade distribution',
                     style: TextStyle(
-                      color: Color(0xFF9CA3AF),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
+                      color: AppPalette.faint,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0,
                     ),
                   ),
                   const SizedBox(height: 20),
                   _buildGradeDistBar(
                     'A',
                     _gradeDistribution['A'] ?? 0,
-                    const Color(0xFF2563EB),
+                    Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(height: 12),
                   _buildGradeDistBar(
                     'B',
                     _gradeDistribution['B'] ?? 0,
-                    const Color(0xFF334155),
+                    AppPalette.ink2,
                   ),
                   const SizedBox(height: 12),
                   _buildGradeDistBar(
                     'C',
                     _gradeDistribution['C'] ?? 0,
-                    const Color(0xFF64748B),
+                    AppPalette.muted,
                   ),
                   const SizedBox(height: 12),
                   _buildGradeDistBar(
                     'D',
                     _gradeDistribution['D'] ?? 0,
-                    const Color(0xFF94A3B8),
+                    AppPalette.faint,
                   ),
                   const SizedBox(height: 12),
                   _buildGradeDistBar(
                     'F',
                     _gradeDistribution['F'] ?? 0,
-                    const Color(0xFFEF4444),
+                    AppPalette.danger,
                   ),
                 ],
               ),
@@ -754,13 +729,13 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'GPA TREND',
+                      Text(
+                        'GPA trend',
                         style: TextStyle(
-                          color: Color(0xFF9CA3AF),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
+                          color: AppPalette.faint,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0,
                         ),
                       ),
                       Row(
@@ -768,18 +743,18 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
                           Container(
                             width: 6,
                             height: 6,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF2563EB),
+                            decoration: BoxDecoration(
+                              color: AppPalette.accentNow,
                               shape: BoxShape.circle,
                             ),
                           ),
                           const SizedBox(width: 6),
-                          const Text(
+                          Text(
                             'SGPA',
                             style: TextStyle(
-                              color: Color(0xFF6B7280),
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700,
+                              color: AppPalette.muted,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
@@ -798,13 +773,13 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'SEMESTER BREAKDOWN',
+                  Text(
+                    'Semester breakdown',
                     style: TextStyle(
-                      color: Color(0xFF9CA3AF),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
+                      color: AppPalette.faint,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0,
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -815,7 +790,7 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
                     separatorBuilder: (_, __) => Padding(
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       child: Divider(
-                        color: const Color(0xFFE2E8F0).withOpacity(0.5),
+                        color: AppPalette.border.withOpacity(0.5),
                         height: 1,
                       ),
                     ),
@@ -831,17 +806,17 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
                             children: [
                               Text(
                                 data.name,
-                                style: const TextStyle(
-                                  color: Color(0xFF0F172A),
+                                style: TextStyle(
+                                  color: AppPalette.ink,
                                   fontSize: 15,
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 '${data.creditsEarned.toStringAsFixed(1)} Credits • ${data.coursesCount} Courses',
-                                style: const TextStyle(
-                                  color: Color(0xFF6B7280),
+                                style: TextStyle(
+                                  color: AppPalette.muted,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -850,10 +825,10 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
                           ),
                           Text(
                             '${data.gpa.toStringAsFixed(2)} SGPA',
-                            style: const TextStyle(
-                              color: Color(0xFF2563EB),
+                            style: TextStyle(
+                              color: AppPalette.accentNow,
                               fontSize: 14,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
@@ -876,16 +851,16 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
                   'Download PDF',
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0,
                   ),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F172A),
-                  foregroundColor: Colors.white,
+                  backgroundColor: AppPalette.accentNow,
+                  foregroundColor: AppPalette.onAccentNow,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
               ),
@@ -903,16 +878,16 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
                   'Share Report',
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0,
                   ),
                 ),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF0F172A),
-                  backgroundColor: Colors.white,
-                  side: const BorderSide(color: Color(0xFFE2E8F0), width: 1.5),
+                  foregroundColor: AppPalette.ink,
+                  backgroundColor: AppPalette.surface,
+                  side: BorderSide.none,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   elevation: 0,
                 ),
@@ -929,9 +904,8 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFF1F5F9), width: 1),
+        color: AppPalette.surface,
+        borderRadius: BorderRadius.circular(22),
       ),
       child: child,
     );
@@ -940,13 +914,13 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
   Widget _buildGpaComparisonWidget() {
     if (!_hasPrevSemester) {
       return Row(
-        children: const [
-          Icon(Icons.trending_up, color: Color(0xFF6B7280), size: 14),
+        children: [
+          Icon(Icons.trending_up, color: HeroCard.sub, size: 14),
           SizedBox(width: 6),
           Text(
             'First semester baseline',
             style: TextStyle(
-              color: Color(0xFF6B7280),
+              color: HeroCard.sub,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -955,8 +929,8 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
       );
     }
 
-    final isPositive = _gpaChange > 0.0;
-    final isNegative = _gpaChange < 0.0;
+    final isPositive = _gpaChange >= 0.005;
+    final isNegative = _gpaChange <= -0.005;
     final absDiffStr = _gpaChange.abs().toStringAsFixed(2);
 
     return Row(
@@ -968,10 +942,10 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
                     ? Icons.trending_down_rounded
                     : Icons.trending_flat_rounded),
           color: isPositive
-              ? const Color(0xFF10B981)
+              ? HeroCard.fg
               : (isNegative
-                    ? const Color(0xFFEF4444)
-                    : const Color(0xFF6B7280)),
+                    ? HeroCard.care
+                    : HeroCard.sub),
           size: 14,
         ),
         const SizedBox(width: 6),
@@ -983,10 +957,10 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
                     : 'No change from prev. semester'),
           style: TextStyle(
             color: isPositive
-                ? const Color(0xFF10B981)
+                ? HeroCard.fg
                 : (isNegative
-                      ? const Color(0xFFEF4444)
-                      : const Color(0xFF6B7280)),
+                      ? HeroCard.care
+                      : HeroCard.sub),
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
@@ -1009,10 +983,10 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
           width: 20,
           child: Text(
             label,
-            style: const TextStyle(
-              color: Color(0xFF0F172A),
+            style: TextStyle(
+              color: AppPalette.ink,
               fontSize: 12,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),
@@ -1022,7 +996,7 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
             alignment: Alignment.centerLeft,
             height: 8,
             decoration: BoxDecoration(
-              color: const Color(0xFFE2E8F0),
+              color: AppPalette.border,
               borderRadius: BorderRadius.circular(4),
             ),
             child: FractionallySizedBox(
@@ -1042,10 +1016,10 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
           child: Text(
             count.toString(),
             textAlign: TextAlign.right,
-            style: const TextStyle(
-              color: Color(0xFF6B7280),
+            style: TextStyle(
+              color: AppPalette.muted,
               fontSize: 12,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),
@@ -1082,10 +1056,10 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
             children: [
               Text(
                 data.gpa.toStringAsFixed(2),
-                style: const TextStyle(
-                  color: Color(0xFF0F172A),
+                style: TextStyle(
+                  color: AppPalette.ink,
                   fontSize: 11,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: 8),
@@ -1097,7 +1071,7 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
                     child: Container(
                       width: 4,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0F172A),
+                        color: AppPalette.ink,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -1107,9 +1081,9 @@ class _AcademicReportScreenState extends State<AcademicReportScreen> {
               const SizedBox(height: 12),
               Text(
                 shortName,
-                style: const TextStyle(
-                  color: Color(0xFF6B7280),
-                  fontSize: 10,
+                style: TextStyle(
+                  color: AppPalette.muted,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
               ),

@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/attendance_models.dart';
+import '../../models/course_bunk_status.dart';
 import '../../services/attendance_storage.dart';
+import '../../services/semester_selection.dart';
+import '../../widgets/hero_card.dart';
+import '../../widgets/threshold_bar.dart';
+import 'package:app/theme/app_palette.dart';
+import 'package:app/widgets/page_header.dart';
 
 class AttendanceScreen extends StatefulWidget {
   const AttendanceScreen({super.key});
@@ -13,22 +20,26 @@ class AttendanceScreen extends StatefulWidget {
 class AttendanceScreenState extends State<AttendanceScreen> {
   AttendanceSnapshot? _snapshot;
   bool _isLoading = true;
-  int? _expandedCourseIndex;
-
-  static const Color _accent = Color(0xFF2563EB); // Royal Blue
-  Color get _ink => Theme.of(context).brightness == Brightness.dark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-  Color get _muted => Theme.of(context).brightness == Brightness.dark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
 
   @override
   void initState() {
     super.initState();
     _loadAttendance();
+    SemesterSelection.code.addListener(_loadAttendance);
+  }
+
+  @override
+  void dispose() {
+    SemesterSelection.code.removeListener(_loadAttendance);
+    super.dispose();
   }
 
   Future<void> reload() => _loadAttendance();
 
   Future<void> _loadAttendance() async {
-    final snapshot = await AttendanceStorage.load();
+    final prefs = await SharedPreferences.getInstance();
+    final selectedSemester = prefs.getString('flex_selected_sync_semester');
+    final snapshot = await AttendanceStorage.load(selectedSemester);
     if (!mounted) {
       return;
     }
@@ -36,21 +47,18 @@ class AttendanceScreenState extends State<AttendanceScreen> {
     setState(() {
       _snapshot = snapshot;
       _isLoading = false;
-      if (_expandedCourseIndex != null &&
-          (_snapshot?.courses.length ?? 0) <= _expandedCourseIndex!) {
-        _expandedCourseIndex = null;
-      }
     });
   }
 
-  void _toggleCourse(int index) {
-    setState(() {
-      _expandedCourseIndex = _expandedCourseIndex == index ? null : index;
-    });
+  void _openCourse(AttendanceCourse course) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => CourseAttendanceScreen(course: course)));
   }
 
   @override
   Widget build(BuildContext context) {
+    final t = _Tones.of(context);
+    final hasData = _snapshot != null && _snapshot!.courses.isNotEmpty;
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -59,587 +67,358 @@ class AttendanceScreenState extends State<AttendanceScreen> {
             ? const Center(child: CircularProgressIndicator())
             : RefreshIndicator(
                 onRefresh: _loadAttendance,
-                color: _accent,
-                child: _snapshot == null || _snapshot!.courses.isEmpty
-                    ? ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-                        children: const [
-                          SizedBox(height: 80),
-                          _EmptyAttendanceState(),
-                        ],
-                      )
-                    : SingleChildScrollView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildAcademicAttendanceHeader(context),
-                            const SizedBox(height: 48),
-                            _buildTitleSection(context),
-                            const SizedBox(height: 36),
-                            _buildStatsSection(context),
-                            const SizedBox(height: 32),
-                            if (_snapshot!.coursesInDanger.isNotEmpty) ...[
-                              _DangerCoursesBanner(
-                                courses: _snapshot!.coursesInDanger,
-                              ),
-                              const SizedBox(height: 32),
-                            ],
-                            _buildCoursesList(context),
-                          ],
-                        ),
+                color: t.accent,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+                  children: [
+                    PageHeader(
+                      title: 'Attendance',
+                      subtitle: [
+                        if ((_snapshot?.semester?.name.trim() ?? '').isNotEmpty) _snapshot!.semester!.name.trim(),
+                        '80% needed to sit the final',
+                      ].join(' · '),
+                    ),
+                    if (!hasData) ...[
+                      const SizedBox(height: 96),
+                      const _EmptyAttendanceState(),
+                    ] else ...[
+                      const SizedBox(height: 24),
+                      _Overview(snapshot: _snapshot!),
+                      const SizedBox(height: 28),
+                      Text(
+                        'Your courses',
+                        style: TextStyle(color: t.ink, fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: -0.3),
                       ),
+                      const SizedBox(height: 2),
+                      Text('Closest to the limit first. Tap one to see every lecture.', style: TextStyle(color: t.muted, fontSize: 13)),
+                      const SizedBox(height: 12),
+                      _CourseSheet(
+                        courses: _snapshot!.courses,
+                        onOpen: _openCourse,
+                      ),
+                    ],
+                  ],
+                ),
               ),
       ),
-    );
-  }
-
-  Widget _buildAcademicAttendanceHeader(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF2563EB).withValues(alpha: 0.15) : const Color(0xFFEFF6FF),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFBFDBFE), width: 1),
-          ),
-          child: const Icon(
-            Icons.event_available_outlined,
-            color: _accent,
-            size: 16,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          'Academic Attendance',
-          style: TextStyle(
-            color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1E3A8A),
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTitleSection(BuildContext context) {
-    final semesterName = _snapshot?.semester?.name ?? 'Semester';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Attendance Record',
-          style: TextStyle(
-            color: _ink,
-            fontSize: 36,
-            fontWeight: FontWeight.w400,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '${semesterName.toUpperCase()} SEMESTER',
-          style: const TextStyle(
-            color: Color(0xFFB45309),
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.5,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStatsSection(BuildContext context) {
-    final coursesCount = _snapshot?.courses.length ?? 0;
-    final totalLecturesCount = _snapshot?.totalLectures ?? 0;
-
-    final dangerCount = _snapshot?.coursesInDanger.length ?? 0;
-    final Color dangerColor = dangerCount > 0 ? const Color(0xFFEF4444) : const Color(0xFF10B981);
-
-    return Row(
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'DANGER COURSES',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '$dangerCount',
-              style: TextStyle(
-                color: dangerColor,
-                fontSize: 44,
-                fontWeight: FontWeight.w400,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(width: 48),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'SUBJECTS',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '$coursesCount',
-              style: TextStyle(
-                color: _ink,
-                fontSize: 44,
-                fontWeight: FontWeight.w400,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(width: 48),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'LECTURES',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '$totalLecturesCount',
-              style: TextStyle(
-                color: _ink,
-                fontSize: 44,
-                fontWeight: FontWeight.w400,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCoursesList(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 4,
-                child: Text(
-                  'SUBJECT NAME',
-                  style: TextStyle(
-                    color: _muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 60,
-                child: Text(
-                  'ATTENDED',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: _muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 50,
-                child: Text(
-                  'ABSENT',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: _muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 80,
-                child: Text(
-                  'PERCENT',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    color: _muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        const Divider(color: Color(0xFFE5E7EB), height: 1),
-        const SizedBox(height: 16),
-        for (var index = 0; index < _snapshot!.courses.length; index++) ...[
-          if (index > 0) const SizedBox(height: 16),
-          _CourseRow(
-            course: _snapshot!.courses[index],
-            isExpanded: _expandedCourseIndex == index,
-            onTap: () => _toggleCourse(index),
-          ),
-        ],
-      ],
     );
   }
 }
 
-class _DangerCoursesBanner extends StatelessWidget {
-  const _DangerCoursesBanner({required this.courses});
+/// Resolved colors for the active theme.
+class _Tones {
+  _Tones(bool d)
+      : ink = d ? AppPalette.dText : AppPalette.ink,
+        muted = d ? AppPalette.dMuted : AppPalette.muted,
+        surface = d ? AppPalette.dSurface : AppPalette.surface,
+        border = d ? AppPalette.dBorder : AppPalette.border,
+        accent = AppPalette.accent(d),
+        danger = d ? AppPalette.dDanger : AppPalette.danger,
+        dangerSoft = d ? AppPalette.dDangerSoft : AppPalette.dangerSoft,
+        warning = d ? AppPalette.dWarning : AppPalette.warning,
+        warningSoft = d ? AppPalette.dWarningSoft : AppPalette.warningSoft,
+        success = d ? AppPalette.dSuccess : AppPalette.success,
+        successSoft = d ? AppPalette.dSuccessSoft : AppPalette.successSoft;
 
-  final List<AttendanceCourse> courses;
+  factory _Tones.of(BuildContext context) => _Tones(Theme.of(context).brightness == Brightness.dark);
 
-  static const Color _alertAccent = Color(0xFFD97706);
+  final Color ink, muted, surface, border, accent, danger, dangerSoft, warning, warningSoft, success, successSoft;
+}
+
+class _Overview extends StatelessWidget {
+  const _Overview({required this.snapshot});
+
+  final AttendanceSnapshot snapshot;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final containerBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final containerBorder = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
-    final ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
+    final withLectures = snapshot.courses.where((c) => c.totalLectures > 0).toList();
+    final String big;
+    final String note;
+    var care = false;
+    if (withLectures.isEmpty) {
+      big = 'No lectures yet';
+      note = 'Your courses will show here once lectures are marked';
+    } else {
+      final statuses = [for (final c in withLectures) CourseBunkStatus.calculate(c)];
+      final below = statuses.where((s) => s.isBelow80).toList();
+      if (below.isNotEmpty) {
+        care = true;
+        final worst = below.reduce((a, b) => a.minConsecutiveToAttend >= b.minConsecutiveToAttend ? a : b);
+        big = below.length == 1 ? 'Not right now' : 'No, ${below.length} courses are short';
+        final n = worst.minConsecutiveToAttend;
+        note = 'Attend the next $n ${n == 1 ? 'class' : 'classes'} of ${worst.course.displayTitle} to get back above 80%';
+      } else {
+        final closest = statuses.reduce((a, b) => a.maxMissable <= b.maxMissable ? a : b);
+        final n = closest.maxMissable;
+        care = n == 0;
+        big = n == 0 ? 'Not without falling short' : (n == 1 ? '1 absence left' : '$n absences left');
+        note = n == 0
+            ? "You're right at 80% in ${closest.course.displayTitle}"
+            : 'In ${closest.course.displayTitle}, your closest course';
+      }
+    }
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: containerBg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: containerBorder, width: 1),
-      ),
+    return HeroCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF78350F).withValues(alpha: 0.3) : const Color(0xFFFEF3C7),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Icon(
-                  Icons.warning_amber_rounded,
-                  color: _alertAccent,
-                  size: 16,
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'ATTENDANCE ALERT',
-                style: TextStyle(
-                  color: Color(0xFFB45309),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.5,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+          Text('Can I miss a class?', style: TextStyle(color: HeroCard.sub, fontSize: 13)),
+          const SizedBox(height: 6),
           Text(
-            'The following subjects require attention to maintain the minimum 80% attendance requirement:',
-            style: TextStyle(
-              color: muted,
-              fontSize: 13,
-              height: 1.4,
-            ),
+            big,
+            style: TextStyle(color: care ? HeroCard.care : HeroCard.fg, fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.15),
           ),
-          const SizedBox(height: 16),
-          for (var i = 0; i < courses.length; i++) ...[
-            if (i > 0) ...[
-              const SizedBox(height: 10),
-              Divider(color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9), height: 1),
-              const SizedBox(height: 10),
-            ],
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    courses[i].displayTitle,
-                    style: TextStyle(
-                      color: ink,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-                Text(
-                  '${courses[i].attendancePercentage.toStringAsFixed(0)}%',
-                  style: const TextStyle(
-                    color: Color(0xFFEF4444),
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
+          const SizedBox(height: 6),
+          Text(note, style: TextStyle(color: HeroCard.sub, fontSize: 13, height: 1.4)),
+        ],
+      ),
+    );
+  }
+}
+
+class _CourseSheet extends StatelessWidget {
+  const _CourseSheet({required this.courses, required this.onOpen});
+
+  final List<AttendanceCourse> courses;
+  final ValueChanged<AttendanceCourse> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _Tones.of(context);
+    // Closest to the 80% limit first; courses with no lectures last.
+    int rank(AttendanceCourse c) {
+      if (c.totalLectures == 0) return 1 << 20;
+      final s = CourseBunkStatus.calculate(c);
+      return s.isBelow80 ? -s.minConsecutiveToAttend : s.maxMissable;
+    }
+    final sorted = [...courses]..sort((a, b) => rank(a).compareTo(rank(b)));
+    return Container(
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < sorted.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: t.border),
+            _CourseRow(course: sorted[i], onTap: () => onOpen(sorted[i])),
           ],
         ],
       ),
     );
   }
+}
+
+/// Status tone, short status and full advice for a course, shared by the list and the course page.
+(Color, String, String) _courseStatus(_Tones t, AttendanceCourse course) {
+  final status = CourseBunkStatus.calculate(course);
+  if (course.totalLectures == 0) {
+    return (t.muted, 'No lectures yet', 'No lectures recorded yet');
+  }
+  final pct = '${course.attendancePercentage.toStringAsFixed(1)}%';
+  if (status.isBelow80) {
+    final n = status.minConsecutiveToAttend;
+    return (t.danger, '$pct · short, attend the next $n', 'Attend the next $n ${n == 1 ? 'class' : 'classes'} to get back above 80%');
+  }
+  if (status.maxMissable == 0) {
+    return (t.warning, "$pct · at the limit", "You're right at the limit. Don't miss the next class.");
+  }
+  final n = status.maxMissable;
+  if (n == 1) return (t.warning, '$pct · careful', 'You can miss 1 more class and stay above 80%');
+  return (t.success, '$pct · safe', 'You can miss $n more classes and stay above 80%');
 }
 
 class _CourseRow extends StatelessWidget {
-  const _CourseRow({
-    required this.course,
-    required this.isExpanded,
-    required this.onTap,
-  });
+  const _CourseRow({required this.course, required this.onTap});
 
   final AttendanceCourse course;
-  final bool isExpanded;
   final VoidCallback onTap;
-
-  static const Color _present = Color(0xFF10B981);
-  static const Color _late = Color(0xFFF59E0B);
-  static const Color _absent = Color(0xFFEF4444);
-
-  Color _accentForPercentage(double percentage) {
-    if (percentage >= AttendanceRow.dangerThresholdPercent) {
-      return _present;
-    }
-    if (percentage >= 60) {
-      return _late;
-    }
-    return _absent;
-  }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
-    final containerBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final containerBorder = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final t = _Tones.of(context);
+    final hasLectures = course.totalLectures > 0;
+    final status = CourseBunkStatus.calculate(course);
+    final (tone, note, _) = _courseStatus(t, course);
+    final left = hasLectures && !status.isBelow80 ? status.maxMissable : 0;
 
-    final accent = _accentForPercentage(course.attendancePercentage);
-
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: containerBg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: containerBorder, width: 1),
-      ),
-      child: Column(
-        children: [
-          InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    flex: 4,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          course.displayTitle,
-                          style: TextStyle(
-                            color: ink,
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            height: 1.25,
-                          ),
-                        ),
-                        if (course.subtitle != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            course.subtitle!,
-                            style: TextStyle(
-                              color: muted,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ],
+    return Semantics(
+      button: true,
+      label: '${course.displayTitle}, ${hasLectures ? '$left absences left, $note' : note}',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      course.displayTitle,
+                      style: TextStyle(color: t.ink, fontSize: 15, fontWeight: FontWeight.w600, height: 1.25),
                     ),
-                  ),
-                  SizedBox(
-                    width: 60,
-                    child: Text(
-                      '${course.attendedCount}/${course.totalLectures}',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 50,
-                    child: Text(
-                      '${course.absentCount}',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 80,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Text(
-                          '${course.attendancePercentage.toStringAsFixed(0)}%',
-                          style: TextStyle(
-                            color: accent,
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          isExpanded
-                              ? Icons.keyboard_arrow_up_rounded
-                              : Icons.keyboard_arrow_down_rounded,
-                          color: muted,
-                          size: 16,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                    const SizedBox(height: 3),
+                    Text(note, style: TextStyle(color: tone, fontSize: 12, fontWeight: FontWeight.w500)),
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: 12),
+              if (hasLectures)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '$left',
+                      style: TextStyle(
+                        color: tone == t.success ? t.ink : tone,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        height: 1.1,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text(left == 1 ? 'absence left' : 'absences left', style: TextStyle(color: t.muted, fontSize: 11)),
+                  ],
+                ),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right_rounded, size: 20, color: t.muted),
+            ],
           ),
-          if (isExpanded) ...[
-            Divider(color: containerBorder, height: 1),
-            _LectureList(rows: course.rows),
-          ],
-        ],
+        ),
       ),
     );
   }
 }
 
-class _LectureList extends StatelessWidget {
-  const _LectureList({required this.rows});
+/// Full page of one subject's attendance, opened from the course list.
+class CourseAttendanceScreen extends StatelessWidget {
+  const CourseAttendanceScreen({super.key, required this.course});
 
-  final List<AttendanceRow> rows;
+  final AttendanceCourse course;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final Color muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
-    final Color containerBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final Color dividerColor = isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9);
+    final t = _Tones.of(context);
+    final hasLectures = course.totalLectures > 0;
+    final (tone, _, advice) = _courseStatus(t, course);
+    final lectures = course.rows.reversed.toList();
 
-    if (rows.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: Text(
-          'No lecture records for this course yet.',
-          style: TextStyle(color: muted, fontSize: 12),
+    Widget count(String label, int value, Color fg, Color bg) {
+      return Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(22)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('$value', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.6, color: fg)),
+              Text(label, style: TextStyle(fontSize: 12, color: fg)),
+            ],
+          ),
         ),
       );
     }
 
-    return Container(
-      width: double.infinity,
-      color: containerBg,
-      padding: const EdgeInsets.all(12),
-      child: Column(
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 4,
+        title: Text(
+          course.displayTitle,
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: t.ink),
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
+          if (course.subtitle != null) ...[
+            Text(course.subtitle!, style: TextStyle(fontSize: 13, color: t.muted)),
+            const SizedBox(height: 16),
+          ],
+          HeroCard(
+            child: Row(
+              children: [
+                ProgressRing(
+                  value: hasLectures ? course.attendedCount / course.totalLectures : 0,
+                  color: tone == t.muted ? HeroCard.fg : HeroCard.care,
+                  track: HeroCard.track,
+                  size: 104,
+                  stroke: 4,
+                  child: Text(
+                    hasLectures ? '${course.attendancePercentage.toStringAsFixed(0)}%' : '—',
+                    style: const TextStyle(color: HeroCard.fg, fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.8),
+                  ),
+                ),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        advice,
+                        style: TextStyle(
+                          color: tone == t.muted ? HeroCard.fg : HeroCard.care,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '${course.attendedCount} of ${course.totalLectures} lectures attended',
+                        style: TextStyle(color: HeroCard.sub, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(
-                flex: 4,
-                child: Text(
-                  'LECTURE',
-                  style: TextStyle(
-                    color: muted,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 60,
-                child: Text(
-                  'DURATION',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: muted,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 130,
-                child: Text(
-                  'STATUS',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    color: muted,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
+              count('Present', course.presentCount, t.success, t.successSoft),
+              const SizedBox(width: 8),
+              count('Late', course.lateCount, t.warning, t.warningSoft),
+              const SizedBox(width: 8),
+              count('Absent', course.absentCount, t.danger, t.dangerSoft),
             ],
           ),
-          const SizedBox(height: 6),
-          Divider(color: dividerColor, height: 1),
-          const SizedBox(height: 8),
-          for (var i = 0; i < rows.length; i++) ...[
-            if (i > 0) ...[
-              const SizedBox(height: 10),
-              Divider(color: dividerColor, height: 1),
-              const SizedBox(height: 10),
+          const SizedBox(height: 28),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Text('Lectures', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.4, color: t.ink)),
+              ),
+              if (lectures.isNotEmpty) Text('Newest first', style: TextStyle(fontSize: 13, color: t.muted)),
             ],
-            _LectureTile(row: rows[i]),
-          ],
+          ),
+          const SizedBox(height: 12),
+          if (lectures.isEmpty)
+            Text('No lectures recorded for this course yet.', style: TextStyle(color: t.muted, fontSize: 13))
+          else
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: t.surface,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Column(
+                children: [
+                  for (var i = 0; i < lectures.length; i++) ...[
+                    if (i > 0) Divider(height: 1, color: t.border),
+                    _LectureTile(row: lectures[i]),
+                  ],
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -651,81 +430,41 @@ class _LectureTile extends StatelessWidget {
 
   final AttendanceRow row;
 
-  static const Color _present = Color(0xFF10B981);
-  static const Color _late = Color(0xFFF59E0B);
-  static const Color _absent = Color(0xFFEF4444);
-
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final Color ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final Color muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
+    final t = _Tones.of(context);
+    final (Color fg, Color bg) = row.isPresent
+        ? (t.success, t.successSoft)
+        : row.isLate
+            ? (t.warning, t.warningSoft)
+            : row.isAbsent
+                ? (t.danger, t.dangerSoft)
+                : (t.muted, t.border);
 
-    final isPresent = row.isPresent;
-    final isLate = row.isLate;
-    final isAbsent = row.isAbsent;
-    final statusColor = isPresent
-        ? _present
-        : isLate
-        ? _late
-        : isAbsent
-        ? _absent
-        : muted;
-    final statusLabel = row.statusLabel;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          flex: 4,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Lecture ${row.lectureNo}',
-                style: TextStyle(
-                  color: ink,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                row.date,
-                style: TextStyle(
-                  color: muted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 28,
+            child: Text(row.lectureNo, style: TextStyle(color: t.muted, fontSize: 13)),
           ),
-        ),
-        SizedBox(
-          width: 60,
-          child: Text(
-            '${row.durationHours} hrs',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: ink,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(row.date, style: TextStyle(color: t.ink, fontSize: 13)),
+                Text('${row.durationHours} hrs', style: TextStyle(color: t.muted, fontSize: 11)),
+              ],
             ),
           ),
-        ),
-        SizedBox(
-          width: 130,
-          child: Text(
-            statusLabel,
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              color: statusColor,
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
-            ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+            child: Text(row.statusLabel, style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w500)),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -735,34 +474,23 @@ class _EmptyAttendanceState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
-
+    final t = _Tones.of(context);
     return Column(
       children: [
-        Icon(
-          Icons.event_available_outlined,
-          size: 52,
-          color: muted,
-        ),
+        Icon(Icons.event_available_outlined, size: 40, color: t.muted),
         const SizedBox(height: 16),
         Text(
-          'No attendance data captured yet.',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: ink,
-                fontWeight: FontWeight.w700,
-              ),
+          'Your attendance shows up here',
           textAlign: TextAlign.center,
+          style: TextStyle(color: t.ink, fontSize: 17, fontWeight: FontWeight.w600),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Text(
-          'Sync from the Home tab first so the attendance screen can load your latest subjects.',
+          'Sync with the portal from Home to load this semester.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: muted, height: 1.4),
+          style: TextStyle(color: t.muted, fontSize: 13, height: 1.5),
         ),
       ],
     );
   }
 }
-

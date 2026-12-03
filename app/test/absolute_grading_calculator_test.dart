@@ -22,8 +22,8 @@ void main() {
       await tester.pump();
 
       // Check results
-      expect(find.text('Grade A- assigned'), findsOneWidget);
-      expect(find.text('Obtained: 85.4% (rounded to 85%)'), findsOneWidget);
+      expect(find.text('A-'), findsNWidgets(2));
+      expect(find.text('85.4% rounds to 85%'), findsOneWidget);
     });
 
     testWidgets('calculates and displays grade correctly with rounding (85.5 -> 86 -> A)', (WidgetTester tester) async {
@@ -33,8 +33,8 @@ void main() {
       await tester.enterText(textFieldFinder, '85.5');
       await tester.pump();
 
-      expect(find.text('Grade A assigned'), findsOneWidget);
-      expect(find.text('Obtained: 85.5% (rounded to 86%)'), findsOneWidget);
+      expect(find.text('A'), findsNWidgets(2));
+      expect(find.text('85.5% rounds to 86%'), findsOneWidget);
     });
 
     testWidgets('calculates and displays grade correctly with rounding (89.5 -> 90 -> A+)', (WidgetTester tester) async {
@@ -44,8 +44,8 @@ void main() {
       await tester.enterText(textFieldFinder, '89.5');
       await tester.pump();
 
-      expect(find.text('Grade A+ assigned'), findsOneWidget);
-      expect(find.text('Obtained: 89.5% (rounded to 90%)'), findsOneWidget);
+      expect(find.text('A+'), findsNWidgets(2));
+      expect(find.text('89.5% rounds to 90%'), findsOneWidget);
     });
 
     testWidgets('handles boundary cases (49.4 -> 49 -> F)', (WidgetTester tester) async {
@@ -55,8 +55,8 @@ void main() {
       await tester.enterText(textFieldFinder, '49.4');
       await tester.pump();
 
-      expect(find.text('Grade F assigned'), findsOneWidget);
-      expect(find.text('Obtained: 49.4% (rounded to 49%)'), findsOneWidget);
+      expect(find.text('F'), findsNWidgets(2));
+      expect(find.text('49.4% rounds to 49%'), findsOneWidget);
     });
 
     testWidgets('handles boundary cases (49.5 -> 50 -> D)', (WidgetTester tester) async {
@@ -66,8 +66,8 @@ void main() {
       await tester.enterText(textFieldFinder, '49.5');
       await tester.pump();
 
-      expect(find.text('Grade D assigned'), findsOneWidget);
-      expect(find.text('Obtained: 49.5% (rounded to 50%)'), findsOneWidget);
+      expect(find.text('D'), findsNWidgets(2));
+      expect(find.text('49.5% rounds to 50%'), findsOneWidget);
     });
 
     testWidgets('shows validation error for values > 100', (WidgetTester tester) async {

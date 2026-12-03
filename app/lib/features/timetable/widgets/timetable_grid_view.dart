@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../models/timetable_models.dart';
 import '../utils/timetable_utils.dart';
+import 'package:app/theme/app_palette.dart';
 
 class TimetableGridView extends StatelessWidget {
   const TimetableGridView({
@@ -20,21 +21,12 @@ class TimetableGridView extends StatelessWidget {
   final VoidCallback onExportGridToGallery;
   final ValueChanged<TimetableDayEvent> onEventPressed;
 
-  static const Color _ink = Color(0xFF0F172A);
-  static const Color _muted = Color(0xFF6B7280);
-  static const Color _accent = Color(0xFF2563EB);
+  static Color get _ink => AppPalette.isDarkNow ? AppPalette.dText : AppPalette.ink;
+  static Color get _muted => AppPalette.isDarkNow ? AppPalette.dMuted : AppPalette.muted;
+  static Color get _accent => AppPalette.accentNow;
 
   List<int> _getEventBlockIndices(TimetableDayEvent event) {
-    final blockTimes = [
-      "08:30-10:00",
-      "10:00-11:30",
-      "11:30-13:00",
-      "13:00-14:30",
-      "14:30-16:00",
-      "16:00-17:30",
-      "17:30-19:00",
-      "19:00-20:30"
-    ];
+    final blockTimes = ["08:30-10:00", "10:00-11:30", "11:30-13:00", "13:00-14:30", "14:30-16:00", "16:00-17:30", "17:30-19:00", "19:00-20:30"];
 
     try {
       final parts = event.time.split('-');
@@ -107,39 +99,32 @@ class TimetableGridView extends StatelessWidget {
     }
   }
 
-  Widget _buildGridCell(List<TimetableDayEvent> cellEvents) {
+  Widget _buildGridCell(List<TimetableDayEvent> cellEvents, bool isDark) {
     if (cellEvents.isEmpty) {
-      return const SizedBox(
-        height: 75,
-      );
+      return const SizedBox(height: 110);
     }
 
     final hasClash = cellEvents.length > 1;
 
     return Container(
-      height: 75,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: hasClash ? Colors.red.withValues(alpha: 0.08) : Colors.transparent,
-      ),
+      height: 110,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: hasClash ? AppPalette.danger.withValues(alpha: 0.08) : Colors.transparent),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (hasClash) ...[
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-              decoration: BoxDecoration(
-                color: Colors.red,
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: const Row(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(color: AppPalette.danger, borderRadius: BorderRadius.circular(4)),
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.warning, size: 9, color: Colors.white),
-                  SizedBox(width: 2),
+                  Icon(Icons.warning_amber_rounded, size: 10, color: AppPalette.onAccentNow),
+                  SizedBox(width: 3),
                   Text(
-                    'CLASH',
-                    style: TextStyle(color: Colors.white, fontSize: 7, fontWeight: FontWeight.bold),
+                    'Clash',
+                    style: TextStyle(color: AppPalette.onAccentNow, fontSize: 11, fontWeight: FontWeight.w600),
                   ),
                 ],
               ),
@@ -155,62 +140,85 @@ class TimetableGridView extends StatelessWidget {
                 final deptColor = getDeptColor(event.section.split('-')[0]);
 
                 return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: GestureDetector(
                     onTap: () => onEventPressed(event),
                     child: Container(
-                      width: 120,
-                      padding: const EdgeInsets.all(4),
+                      width: 178,
+                      padding: const EdgeInsets.fromLTRB(6, 7, 9, 7),
                       decoration: BoxDecoration(
-                        color: deptColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: hasClash ? Colors.red.withValues(alpha: 0.6) : deptColor.withValues(alpha: 0.3),
-                          width: hasClash ? 1.2 : 0.8,
-                        ),
+                        color: isDark ? deptColor.withValues(alpha: 0.22) : deptColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                        // Uniform border: Flutter can't paint rounded corners with mixed side colours.
+                        border: Border.all(color: hasClash ? AppPalette.danger.withValues(alpha: 0.6) : deptColor.withValues(alpha: 0.3), width: 0.8),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      child: Row(
                         children: [
-                          Text(
-                            event.course,
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                              color: deptColor,
+                          Container(
+                            width: 3,
+                            decoration: BoxDecoration(color: hasClash ? AppPalette.danger : deptColor, borderRadius: BorderRadius.circular(2)),
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  event.course,
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: isDark ? AppPalette.dText : AppPalette.ink, height: 1.18),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Icon(Icons.location_on_outlined, size: 12, color: deptColor),
+                                    const SizedBox(width: 3),
+                                    Expanded(
+                                      child: Text(
+                                        event.room,
+                                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isDark ? AppPalette.dText2 : AppPalette.ink2),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Row(
+                                  children: [
+                                    Icon(Icons.group_outlined, size: 11, color: isDark ? AppPalette.dMuted : AppPalette.muted),
+                                    const SizedBox(width: 3),
+                                    Expanded(
+                                      child: Text(
+                                        event.section,
+                                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isDark ? AppPalette.dMuted : AppPalette.muted),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (event.teacher.trim().isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Row(
+                                    children: [
+                                      Icon(Icons.person_outline_rounded, size: 11, color: isDark ? AppPalette.dMuted : AppPalette.muted),
+                                      const SizedBox(width: 3),
+                                      Expanded(
+                                        child: Text(
+                                          event.teacher.trim(),
+                                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: isDark ? AppPalette.dMuted : AppPalette.muted),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ],
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 1),
-                          Row(
-                            children: [
-                              const Icon(Icons.room, size: 8, color: Colors.grey),
-                              const SizedBox(width: 2),
-                              Expanded(
-                                child: Text(
-                                  event.room,
-                                  style: const TextStyle(fontSize: 8, color: Colors.grey),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Row(
-                            children: [
-                              const Icon(Icons.school, size: 8, color: Colors.grey),
-                              const SizedBox(width: 2),
-                              Expanded(
-                                child: Text(
-                                  event.section,
-                                  style: const TextStyle(fontSize: 7, color: Colors.grey),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
                           ),
                         ],
                       ),
@@ -230,21 +238,12 @@ class TimetableGridView extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    final textInk = isDark ? Colors.white : _ink;
-    final textMuted = isDark ? const Color(0xFF94A3B8) : _muted;
-    final cardBorder = isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9);
-    final headerBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final textInk = isDark ? AppPalette.dText : _ink;
+    final textMuted = isDark ? AppPalette.dMuted : _muted;
+    final cardBorder = isDark ? AppPalette.dBorder : AppPalette.border;
+    final headerBg = isDark ? AppPalette.dBg : AppPalette.bg;
 
-    final blockTimes = [
-      "08:30-10:00",
-      "10:00-11:30",
-      "11:30-13:00",
-      "13:00-14:30",
-      "14:30-16:00",
-      "16:00-17:30",
-      "17:30-19:00",
-      "19:00-20:30"
-    ];
+    final blockTimes = ["08:30 - 10:00", "10:00 - 11:30", "11:30 - 13:00", "13:00 - 14:30", "14:30 - 16:00", "16:00 - 17:30", "17:30 - 19:00", "19:00 - 20:30"];
 
     // Determine what columns to show dynamically based on selections
     int maxActiveBlock = 4; // default to show up to 16:00
@@ -273,14 +272,11 @@ class TimetableGridView extends StatelessWidget {
               Icon(Icons.event_busy, size: 48, color: textMuted.withValues(alpha: 0.5)),
               const SizedBox(height: 12),
               Text(
-                'Timetable is Empty',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: textMuted),
+                'No classes in your week yet',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16, color: textMuted),
               ),
               const SizedBox(height: 4),
-              Text(
-                'Go to "Customize & Search" tab to add classes.',
-                style: TextStyle(color: textMuted, fontSize: 13),
-              ),
+              Text('Add classes from the Customise courses tab.', style: TextStyle(color: textMuted, fontSize: 13)),
             ],
           ),
         ),
@@ -298,19 +294,16 @@ class TimetableGridView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Weekly Schedule Grid',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textInk),
+                    'Weekly schedule grid',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: textInk),
                   ),
-                  Text(
-                    'Scroll horizontally to see all periods. Tap any class to view details.',
-                    style: TextStyle(fontSize: 11, color: textMuted),
-                  ),
+                  Text('Scroll horizontally to browse periods. Tap any class to view details.', style: TextStyle(fontSize: 11, color: textMuted)),
                 ],
               ),
             ),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: isDark ? const Color(0xFF1E293B) : const Color(0xFFEFF6FF),
+                backgroundColor: isDark ? AppPalette.dSurface : AppPalette.accentSoft,
                 foregroundColor: _accent,
                 elevation: 0,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -318,7 +311,7 @@ class TimetableGridView extends StatelessWidget {
               ),
               onPressed: onExportGridToGallery,
               icon: const Icon(Icons.download_rounded, size: 16),
-              label: const Text('Save to Gallery', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              label: const Text('Save to Gallery', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
             ),
           ],
         ),
@@ -330,7 +323,7 @@ class TimetableGridView extends StatelessWidget {
             child: RepaintBoundary(
               key: gridBoundaryKey,
               child: Container(
-                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                color: isDark ? AppPalette.dSurface : Colors.white,
                 padding: const EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -346,22 +339,12 @@ class TimetableGridView extends StatelessWidget {
                           children: [
                             Text(
                               'FLEX CONNECT',
-                              style: TextStyle(
-                                color: textInk,
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.5,
-                              ),
+                              style: TextStyle(color: textInk, fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: 0),
                             ),
                             const SizedBox(height: 4),
-                            const Text(
-                              'WEEKLY ACADEMIC TIMETABLE',
-                              style: TextStyle(
-                                color: _accent,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.5,
-                              ),
+                            Text(
+                              'Weekly timetable',
+                              style: TextStyle(color: _accent, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0),
                             ),
                           ],
                         ),
@@ -370,54 +353,43 @@ class TimetableGridView extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              'SECTION: ${selectedSection ?? "N/A"}',
-                              style: TextStyle(
-                                color: textInk,
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                              ),
+                              'SECTION: ${selectedSection ?? "CUSTOM"}',
+                              style: TextStyle(color: textInk, fontSize: 14, fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               'Campus: ${snapshot?.campus ?? "N/A"}',
-                              style: TextStyle(
-                                color: textMuted,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
-                              ),
+                              style: TextStyle(color: textMuted, fontSize: 11, fontWeight: FontWeight.w500),
                             ),
                           ],
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                     Container(
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: cardBorder),
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: cardBorder, width: 1.2),
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(22),
                         child: Table(
-                          defaultColumnWidth: const FixedColumnWidth(140),
-                          border: TableBorder.all(
-                            color: cardBorder,
-                            width: 0.8,
-                          ),
+                          columnWidths: const {0: FixedColumnWidth(95)},
+                          defaultColumnWidth: const FixedColumnWidth(190),
+                          border: TableBorder.all(color: cardBorder, width: 1.0),
                           children: [
                             // Header Row
                             TableRow(
-                              decoration: BoxDecoration(
-                                color: headerBg,
-                              ),
+                              decoration: BoxDecoration(color: headerBg),
                               children: [
                                 TableCell(
+                                  verticalAlignment: TableCellVerticalAlignment.middle,
                                   child: Padding(
-                                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+                                    padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
                                     child: Center(
                                       child: Text(
                                         'Day',
-                                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: textInk),
+                                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: textInk),
                                       ),
                                     ),
                                   ),
@@ -431,12 +403,12 @@ class TimetableGridView extends StatelessWidget {
                                           children: [
                                             Text(
                                               'Period ${idx + 1}',
-                                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: textInk),
+                                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: textInk),
                                             ),
-                                            const SizedBox(height: 2),
+                                            const SizedBox(height: 3),
                                             Text(
                                               blockTimes[idx],
-                                              style: TextStyle(fontSize: 9, color: textMuted, fontWeight: FontWeight.w500),
+                                              style: TextStyle(fontSize: 11, color: textMuted, fontWeight: FontWeight.w600),
                                             ),
                                           ],
                                         ),
@@ -453,12 +425,12 @@ class TimetableGridView extends StatelessWidget {
                                   TableCell(
                                     verticalAlignment: TableCellVerticalAlignment.middle,
                                     child: Container(
-                                      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 8),
+                                      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
                                       color: headerBg,
                                       child: Center(
                                         child: Text(
-                                          day.substring(0, 3).toUpperCase(),
-                                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: textInk),
+                                          day.substring(0, 3),
+                                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: textInk),
                                         ),
                                       ),
                                     ),
@@ -471,10 +443,7 @@ class TimetableGridView extends StatelessWidget {
                                       return blocks.contains(blockIdx);
                                     }).toList();
 
-                                    return TableCell(
-                                      verticalAlignment: TableCellVerticalAlignment.middle,
-                                      child: _buildGridCell(cellEvents),
-                                    );
+                                    return TableCell(verticalAlignment: TableCellVerticalAlignment.middle, child: _buildGridCell(cellEvents, isDark));
                                   }),
                                 ],
                               );

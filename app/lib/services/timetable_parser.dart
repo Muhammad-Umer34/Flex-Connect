@@ -200,38 +200,55 @@ class TimetableParser {
           if (teacher.isEmpty) teacher = 'Staff';
 
           // 6. Process each section match
-          for (final m in matches) {
-            final mappedDept = _deptMapping[m.deptPrefix] ?? m.deptPrefix;
-            String matchDegree = 'bachelors';
-            if (['MCS', 'MS', 'MSP', 'MCY', 'MDS', 'PHD'].contains(m.deptPrefix)) {
-              matchDegree = 'masters';
+          if (matches.isNotEmpty) {
+            for (final m in matches) {
+              final mappedDept = _deptMapping[m.deptPrefix] ?? m.deptPrefix;
+              String matchDegree = 'bachelors';
+              if (['MCS', 'MS', 'MSP', 'MCY', 'MDS', 'PHD'].contains(m.deptPrefix)) {
+                matchDegree = 'masters';
+              }
+
+              departmentsSet.add(mappedDept);
+
+              final deptSection =
+                  '$mappedDept-${m.semester}${m.sectionLetter}';
+              sectionsMap.putIfAbsent(mappedDept, () => <String>{});
+              sectionsMap[mappedDept]!.add(deptSection);
+
+              // De-duplicate
+              final eventKey =
+                  '$currentDay|$time|$room|$deptSection|$course|$teacher|$matchDegree';
+              if (seenEvents.contains(eventKey)) continue;
+              seenEvents.add(eventKey);
+
+              schedule.add(TimetableDayEvent(
+                day: currentDay,
+                time: time,
+                room: room,
+                section: deptSection,
+                originalSection: m.full,
+                course: course,
+                teacher: teacher,
+                degree: matchDegree,
+              ));
             }
-
-            if (matchDegree != args.degreeLevel) continue;
-
-            departmentsSet.add(mappedDept);
-
-            final deptSection =
-                '$mappedDept-${m.semester}${m.sectionLetter}';
-            sectionsMap.putIfAbsent(mappedDept, () => <String>{});
-            sectionsMap[mappedDept]!.add(deptSection);
-
-            // De-duplicate
+          } else if (cleanVal.isNotEmpty && room.isNotEmpty) {
+            // Room occupied by a session without a standard section code
             final eventKey =
-                '$currentDay|$time|$room|$deptSection|$course|$teacher|$matchDegree';
-            if (seenEvents.contains(eventKey)) continue;
-            seenEvents.add(eventKey);
-
-            schedule.add(TimetableDayEvent(
-              day: currentDay,
-              time: time,
-              room: room,
-              section: deptSection,
-              originalSection: m.full,
-              course: course,
-              teacher: teacher,
-              degree: matchDegree,
-            ));
+                '$currentDay|$time|$room||$course|$teacher|all';
+            if (!seenEvents.contains(eventKey)) {
+              seenEvents.add(eventKey);
+              schedule.add(TimetableDayEvent(
+                day: currentDay,
+                time: time,
+                room: room,
+                section: '',
+                originalSection: '',
+                course: course,
+                teacher: teacher,
+                degree: 'all',
+              ));
+            }
           }
         }
       }

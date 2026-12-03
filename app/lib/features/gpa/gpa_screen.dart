@@ -8,6 +8,12 @@ import '../../services/marks_storage.dart';
 import '../../utils/grading_utils.dart';
 import 'academic_report_screen.dart';
 import 'cgpa_roadmap_simulator_screen.dart';
+import 'package:app/theme/app_palette.dart';
+import '../../models/semester_info.dart';
+import '../../services/semester_selection.dart';
+import '../transcript/transcript_screen.dart';
+import 'package:app/widgets/hero_card.dart';
+import 'package:app/widgets/page_header.dart';
 
 class GpaScreen extends StatefulWidget {
   const GpaScreen({super.key});
@@ -25,7 +31,7 @@ class GpaScreenState extends State<GpaScreen> {
   Map<String, String> _gradingSchemes = {};
   Map<String, int> _courseMcas = {};
 
-  static const Color _accent = Color(0xFF2563EB);
+  static Color get _accent => AppPalette.accentNow;
 
   static const List<String> _gradeOptions = [
     'A+',
@@ -61,6 +67,13 @@ class GpaScreenState extends State<GpaScreen> {
   void initState() {
     super.initState();
     _loadSnapshot();
+    SemesterSelection.code.addListener(_loadSnapshot);
+  }
+
+  @override
+  void dispose() {
+    SemesterSelection.code.removeListener(_loadSnapshot);
+    super.dispose();
   }
 
   Future<void> reload() => _loadSnapshot();
@@ -74,9 +87,13 @@ class GpaScreenState extends State<GpaScreen> {
       return;
     }
 
-    final semesterIndex = snapshot == null || snapshot.semesters.isEmpty
-        ? -1
-        : snapshot.semesters.length - 1;
+    // Use the semester picked on Home; fall back to the latest one.
+    final selectedCode = await SemesterSelection.saved();
+    var semesterIndex = snapshot == null || snapshot.semesters.isEmpty ? -1 : snapshot.semesters.length - 1;
+    if (snapshot != null && selectedCode != null) {
+      final match = snapshot.semesters.indexWhere((s) => SemesterInfo.codeFromName(s.name) == selectedCode);
+      if (match >= 0) semesterIndex = match;
+    }
     final selectedGrades = semesterIndex >= 0
         ? snapshot!.semesters[semesterIndex].courses
               .map((course) {
@@ -260,6 +277,7 @@ class GpaScreenState extends State<GpaScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final hasData = _snapshot != null && _snapshot!.semesters.isNotEmpty;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -269,57 +287,47 @@ class GpaScreenState extends State<GpaScreen> {
             : RefreshIndicator(
                 onRefresh: _loadSnapshot,
                 color: _accent,
-                child: _snapshot == null || _snapshot!.semesters.isEmpty
-                    ? ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-                        children: const [
-                          SizedBox(height: 80),
-                          _EmptyGpaState(),
-                        ],
-                      )
-                    : SingleChildScrollView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildAcademicIndexHeader(context),
-                            const SizedBox(height: 48),
-                            _buildTitleSection(context),
-                            const SizedBox(height: 36),
-                             _buildGpaSection(context),
-                             const SizedBox(height: 24),
-                             _buildCgpaRoadmapBanner(context),
-                             const SizedBox(height: 36),
-                            _LatestSemesterCalculator(
-                              semester: _snapshot!
-                                  .semesters[_selectedSemesterIndex],
-                              selectedGrades: _selectedGrades,
-                              gradeOptions: _gradeOptions,
-                              gradePoints: _gradePoints,
-                              onGradeChanged: _updateGrade,
-                              marksSnapshot: _marksSnapshot,
-                              gradingSchemes: _gradingSchemes,
-                              courseMcas: _courseMcas,
-                              onSchemeChanged: _updateGradingScheme,
-                              onMcaChanged: _updateCourseMca,
-                              onGenerateReport: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => AcademicReportScreen(
-                                      snapshot: _snapshot!,
-                                      selectedSemesterIndex: _selectedSemesterIndex,
-                                      selectedGrades: _selectedGrades,
-                                    ),
-                                  ),
-                                );
-                              },
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+                  children: [
+                    _buildHeader(context),
+                    if (!hasData) ...[
+                      const SizedBox(height: 96),
+                      const _EmptyGpaState(),
+                    ] else ...[
+                      const SizedBox(height: 28),
+                      _buildGpaSection(context),
+                      const SizedBox(height: 12),
+                      _buildLinks(context),
+                      const SizedBox(height: 32),
+                      _LatestSemesterCalculator(
+                        semester: _snapshot!.semesters[_selectedSemesterIndex],
+                        selectedGrades: _selectedGrades,
+                        gradeOptions: _gradeOptions,
+                        gradePoints: _gradePoints,
+                        onGradeChanged: _updateGrade,
+                        marksSnapshot: _marksSnapshot,
+                        gradingSchemes: _gradingSchemes,
+                        courseMcas: _courseMcas,
+                        onSchemeChanged: _updateGradingScheme,
+                        onMcaChanged: _updateCourseMca,
+                        onGenerateReport: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => AcademicReportScreen(
+                                snapshot: _snapshot!,
+                                selectedSemesterIndex: _selectedSemesterIndex,
+                                selectedGrades: _selectedGrades,
+                              ),
                             ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
+                    ],
+                  ],
+                ),
               ),
       ),
     );
@@ -341,231 +349,123 @@ class GpaScreenState extends State<GpaScreen> {
     });
   }
 
-  Widget _buildAcademicIndexHeader(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+  Widget _buildHeader(BuildContext context) {
+    final semesters = _snapshot?.semesters ?? const <TranscriptSemester>[];
+    final semesterName = _selectedSemesterIndex >= 0 && _selectedSemesterIndex < semesters.length
+        ? semesters[_selectedSemesterIndex].name.trim()
+        : '';
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF2563EB).withValues(alpha: 0.15) : const Color(0xFFEFF6FF),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFBFDBFE), width: 1),
-          ),
-          child: const Icon(
-            Icons.insert_chart_outlined_rounded,
-            color: Color(0xFF2563EB),
-            size: 16,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          'Academic Index',
-          style: TextStyle(
-            color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1E3A8A),
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTitleSection(BuildContext context) {
-    final latestSemester = _snapshot!.semesters[_selectedSemesterIndex];
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'GPA Calculator',
-          style: TextStyle(
-            color: isDark ? Colors.white : const Color(0xFF0F172A),
-            fontSize: 36,
-            fontWeight: FontWeight.w400,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '${latestSemester.name.toUpperCase()} SEMESTER',
-          style: TextStyle(
-            color: isDark ? const Color(0xFFF59E0B) : const Color(0xFFB45309),
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.5,
-          ),
-        ),
-      ],
-    );
+    return PageHeader(title: 'Grades', subtitle: semesterName);
   }
 
   Widget _buildGpaSection(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final semesterGpa = _currentSemesterGpa();
     final cgpa = _overallCgpa();
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final semesterCount = _snapshot?.semesters.length ?? 0;
 
-    return Row(
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'SGPA',
-              style: TextStyle(
-                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF9CA3AF),
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
+    Widget figure(String label, String value, String note) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: TextStyle(color: HeroCard.sub, fontSize: 13)),
+              const SizedBox(height: 4),
+              Text(
+                value,
+                style: const TextStyle(
+                  color: HeroCard.fg,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.8,
+                  height: 1.15,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _formatFixedDecimal(semesterGpa),
-              style: const TextStyle(
-                color: Color(0xFF2563EB),
-                fontSize: 44,
-                fontWeight: FontWeight.w400,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(width: 64),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'CGPA',
-              style: TextStyle(
-                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF9CA3AF),
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _formatFixedDecimal(cgpa),
-              style: TextStyle(
-                color: isDark ? Colors.white : const Color(0xFF1E293B),
-                fontSize: 44,
-                fontWeight: FontWeight.w400,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCgpaRoadmapBanner(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final cardBorder = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
-    final inkColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final mutedColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-
-    return InkWell(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => CgpaRoadmapSimulatorScreen(snapshot: _snapshot),
+              const SizedBox(height: 4),
+              Text(note, style: TextStyle(color: HeroCard.sub, fontSize: 12)),
+            ],
           ),
         );
-      },
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: cardBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: _accent.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.auto_graph_rounded,
-                color: _accent,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        'Graduation CGPA Simulator',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: inkColor,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: _accent,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Text(
-                          'NEW',
-                          style: TextStyle(
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Simulate SGPA targets needed for remaining semesters',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: mutedColor,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.chevron_right_rounded,
-              color: mutedColor,
-              size: 20,
-            ),
-          ],
-        ),
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(color: HeroCard.fill(isDark), borderRadius: BorderRadius.circular(22)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('What will my GPA be?', style: TextStyle(color: HeroCard.sub, fontSize: 13)),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              semesterGpa == null
+                  ? figure('This semester', '—', 'Pick your grades below to see your SGPA')
+                  : figure('This semester', _formatFixedDecimal(semesterGpa), 'SGPA if you get these grades'),
+              const SizedBox(width: 16),
+              figure('Overall', _formatFixedDecimal(cgpa),
+                  'CGPA after $semesterCount ${semesterCount == 1 ? 'semester' : 'semesters'}'),
+            ],
+          ),
+        ],
       ),
     );
   }
+
+  Widget _buildLinks(BuildContext context) {
+    final t = _Tones.of(context);
+    Widget row(IconData icon, String title, String note, Widget Function(BuildContext) page) => InkWell(
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: page)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: t.muted),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: TextStyle(color: t.ink, fontSize: 14, fontWeight: FontWeight.w500)),
+                      const SizedBox(height: 2),
+                      Text(note, style: TextStyle(color: t.muted, fontSize: 12)),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, size: 20, color: t.muted),
+              ],
+            ),
+          ),
+        );
+    return Material(
+      color: t.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          row(Icons.auto_graph_rounded, 'Plan your graduation CGPA', 'The SGPA you need in each remaining semester',
+              (_) => CgpaRoadmapSimulatorScreen(snapshot: _snapshot)),
+          Divider(height: 1, color: t.border),
+          row(Icons.receipt_long_outlined, 'Transcript', 'All past semesters and grades',
+              (_) => Scaffold(appBar: AppBar(titleSpacing: 4, title: const Text('Transcript')), body: const TranscriptScreen())),
+        ],
+      ),
+    );
+  }
+}
+
+/// Resolved colors for the active theme.
+class _Tones {
+  _Tones(bool d)
+      : ink = d ? AppPalette.dText : AppPalette.ink,
+        muted = d ? AppPalette.dMuted : AppPalette.muted,
+        surface = d ? AppPalette.dSurface : AppPalette.surface,
+        fill = d ? AppPalette.dBg : AppPalette.fill,
+        border = d ? AppPalette.dBorder : AppPalette.border,
+        accent = AppPalette.accent(d);
+
+  factory _Tones.of(BuildContext context) => _Tones(Theme.of(context).brightness == Brightness.dark);
+
+  final Color ink, muted, surface, fill, border, accent;
 }
 
 class _LatestSemesterCalculator extends StatelessWidget {
@@ -595,212 +495,86 @@ class _LatestSemesterCalculator extends StatelessWidget {
   final ValueChanged2<String, int> onMcaChanged;
   final VoidCallback onGenerateReport;
 
+  double? _pointFor(int index) {
+    final grade = index < selectedGrades.length ? selectedGrades[index] : null;
+    if (grade == null) return null;
+    return gradePoints[grade.replaceAll(' ', '').replaceAll('.', '').toUpperCase()];
+  }
+
   @override
   Widget build(BuildContext context) {
+    final t = _Tones.of(context);
     var totalCreditHours = 0.0;
+    var totalQualityPoints = 0.0;
     for (var index = 0; index < semester.courses.length; index++) {
-      final course = semester.courses[index];
-      final creditHours = double.tryParse(course.creditHours.trim()) ?? 0.0;
-      final grade = index < selectedGrades.length ? selectedGrades[index] : null;
-      final gradePoint = grade == null
-          ? null
-          : gradePoints[grade
-                .replaceAll(' ', '')
-                .replaceAll('.', '')
-                .toUpperCase()];
-      if (creditHours <= 0 || gradePoint == null) {
-        continue;
-      }
+      final creditHours = double.tryParse(semester.courses[index].creditHours.trim()) ?? 0.0;
+      final gradePoint = _pointFor(index);
+      if (creditHours <= 0 || gradePoint == null) continue;
       totalCreditHours += creditHours;
+      totalQualityPoints += creditHours * gradePoint;
     }
-
-    final totalQualityPoints = _totalQualityPoints();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: const [
-            Expanded(
-              flex: 4,
-              child: Text(
-                'SUBJECT NAME',
-                style: TextStyle(
-                  color: Color(0xFF9CA3AF),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 60,
-              child: Text(
-                'CREDITS',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Color(0xFF9CA3AF),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 60,
-              child: Text(
-                'POINTS',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Color(0xFF9CA3AF),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 80,
-              child: Text(
-                'GRADE',
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  color: Color(0xFF9CA3AF),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        const Divider(color: Color(0xFFE5E7EB), height: 1),
-        const SizedBox(height: 16),
-        for (var index = 0; index < semester.courses.length; index++) ...[
-          if (index > 0) const SizedBox(height: 16),
-          _GradeRow(
-            course: semester.courses[index],
-            selectedGrade: index < selectedGrades.length
-                ? selectedGrades[index]
-                : null,
-            gradeOptions: gradeOptions,
-            gradePoints: gradePoints,
-            onChanged: (grade) => onGradeChanged(index, grade),
-            marksSnapshot: marksSnapshot,
-            gradingSchemes: gradingSchemes,
-            courseMcas: courseMcas,
-            onSchemeChanged: onSchemeChanged,
-            onMcaChanged: onMcaChanged,
+        Text('Your courses', style: TextStyle(color: t.ink, fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
+        const SizedBox(height: 2),
+        Text('Pick the grade you expect. Your GPA above updates as you go.', style: TextStyle(color: t.muted, fontSize: 13)),
+        const SizedBox(height: 14),
+        Container(
+          decoration: BoxDecoration(
+            color: t.surface,
+            borderRadius: BorderRadius.circular(22),
           ),
-        ],
-        const SizedBox(height: 28),
-        const Divider(color: Color(0xFFE5E7EB), height: 1),
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'TOTAL CREDITS',
-                    style: TextStyle(
-                      color: Color(0xFF9CA3AF),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    totalCreditHours.toStringAsFixed(1),
-                    style: const TextStyle(
-                      color: Color(0xFF1E293B),
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
+          child: Column(
+            children: [
+              for (var index = 0; index < semester.courses.length; index++) ...[
+                if (index > 0) Divider(height: 1, color: t.border),
+                _GradeRow(
+                  course: semester.courses[index],
+                  selectedGrade: index < selectedGrades.length ? selectedGrades[index] : null,
+                  gradeOptions: gradeOptions,
+                  gradePoints: gradePoints,
+                  onChanged: (grade) => onGradeChanged(index, grade),
+                  marksSnapshot: marksSnapshot,
+                  gradingSchemes: gradingSchemes,
+                  courseMcas: courseMcas,
+                  onSchemeChanged: onSchemeChanged,
+                  onMcaChanged: onMcaChanged,
+                ),
+              ],
+              Divider(height: 1, color: t.border),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Row(
+                  children: [
+                    Expanded(child: Text('Credits counted', style: TextStyle(color: t.muted, fontSize: 13))),
+                    Text(totalCreditHours.toStringAsFixed(1), style: TextStyle(color: t.ink, fontSize: 13, fontWeight: FontWeight.w500)),
+                    const SizedBox(width: 24),
+                    Text('Quality points', style: TextStyle(color: t.muted, fontSize: 13)),
+                    const SizedBox(width: 8),
+                    Text(totalQualityPoints.toStringAsFixed(1), style: TextStyle(color: t.ink, fontSize: 13, fontWeight: FontWeight.w500)),
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'GRADED POINTS',
-                    style: TextStyle(
-                      color: Color(0xFF9CA3AF),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    totalQualityPoints.toStringAsFixed(1),
-                    style: const TextStyle(
-                      color: Color(0xFF1E293B),
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
-        const SizedBox(height: 48),
-        Center(
-          child: SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton(
-              onPressed: onGenerateReport,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1E1E1E),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-              child: const Text(
-                'GENERATE REPORT',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.0,
-                ),
-              ),
+        const SizedBox(height: 24),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: onGenerateReport,
+            icon: const Icon(Icons.description_outlined, size: 18),
+            label: const Text('Generate report'),
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),
           ),
         ),
       ],
     );
-  }
-
-  double _totalQualityPoints() {
-    var total = 0.0;
-    for (var index = 0; index < semester.courses.length; index++) {
-      final course = semester.courses[index];
-      final creditHours = double.tryParse(course.creditHours.trim()) ?? 0;
-      final grade = index < selectedGrades.length
-          ? selectedGrades[index]
-          : null;
-      final gradePoint = grade == null
-          ? null
-          : gradePoints[grade
-                .replaceAll(' ', '')
-                .replaceAll('.', '')
-                .toUpperCase()];
-      if (creditHours <= 0 || gradePoint == null) {
-        continue;
-      }
-      total += creditHours * gradePoint;
-    }
-    return total;
   }
 }
 
@@ -831,36 +605,24 @@ class _GradeRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final Color ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final Color muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
-    final Color containerBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
-    final Color containerBorder = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
-    final Color dropdownBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final t = _Tones.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dropdownBg = isDark ? AppPalette.dRaised : AppPalette.surface;
 
-    final normalized = selectedGrade != null
-        ? selectedGrade!
-              .replaceAll(' ', '')
-              .replaceAll('.', '')
-              .toUpperCase()
-        : '';
-    final gradePoint = gradePoints[normalized];
-    final displayPoints = gradePoint != null ? gradePoint.toStringAsFixed(2) : '-';
+    final credits = double.tryParse(course.creditHours)?.toStringAsFixed(1) ?? course.creditHours;
 
-    final String normalizedCode = course.code.trim().toUpperCase();
+    final normalizedCode = course.code.trim().toUpperCase();
     final scheme = gradingSchemes[normalizedCode] ?? 'absolute';
     final isAbsolute = scheme == 'absolute';
     final mca = courseMcas[normalizedCode] ?? 60;
 
     MarksCourse? mc;
     if (marksSnapshot != null) {
-      final tcNormalizedCode = course.code.trim().toLowerCase().replaceAll(' ', '');
-      final tcNormalizedName = course.courseName.trim().toLowerCase().replaceAll(' ', '');
+      final tcCode = course.code.trim().toLowerCase().replaceAll(' ', '');
+      final tcName = course.courseName.trim().toLowerCase().replaceAll(' ', '');
       for (final c in marksSnapshot!.courses) {
-        final mcNormalizedCode = c.courseCode.trim().toLowerCase().replaceAll(' ', '');
-        final mcNormalizedName = c.courseTitle.trim().toLowerCase().replaceAll(' ', '');
-        if (tcNormalizedCode == mcNormalizedCode || tcNormalizedName == mcNormalizedName) {
+        if (tcCode == c.courseCode.trim().toLowerCase().replaceAll(' ', '') ||
+            tcName == c.courseTitle.trim().toLowerCase().replaceAll(' ', '')) {
           mc = c;
           break;
         }
@@ -874,290 +636,143 @@ class _GradeRow extends StatelessWidget {
       obtained = scores['obtained'] ?? 0.0;
       totalWeight = scores['totalWeight'] ?? 0.0;
     }
-
-    final double remainingWeight = 100.0 - totalWeight;
-    final double maxPossibleScore = obtained + remainingWeight;
-    
-    final String maxGrade = (mc != null)
+    final maxPossibleScore = obtained + (100.0 - totalWeight);
+    final maxGrade = mc != null
         ? (isAbsolute
             ? GradingUtils.calculateAbsoluteGrade(maxPossibleScore)
             : GradingUtils.calculateRelativeGrade(maxPossibleScore, mca))
         : '—';
-
-    final double predictedScore = totalWeight > 0 ? (obtained / totalWeight) * 100 : 0.0;
-    final String predictedGrade = (mc != null && totalWeight > 0)
+    final predictedScore = totalWeight > 0 ? (obtained / totalWeight) * 100 : 0.0;
+    final predictedGrade = (mc != null && totalWeight > 0)
         ? (isAbsolute
             ? GradingUtils.calculateAbsoluteGrade(predictedScore)
             : GradingUtils.calculateRelativeGrade(predictedScore, mca))
         : '—';
 
-    return Container(
-      decoration: BoxDecoration(
-        color: containerBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: containerBorder),
-      ),
-      padding: const EdgeInsets.all(12),
+    final smallStyle = TextStyle(fontFamily: 'Manrope', color: t.ink, fontSize: 12, fontWeight: FontWeight.w500);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                flex: 4,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(course.courseName, style: TextStyle(color: t.ink, fontSize: 15, fontWeight: FontWeight.w600, height: 1.25)),
+                    const SizedBox(height: 2),
                     Text(
-                      course.courseName,
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        height: 1.25,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      course.code,
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                      ),
+                      mc == null
+                          ? '$credits credits · no marks yet'
+                          : '$credits credits · on track for $predictedGrade, best $maxGrade',
+                      style: TextStyle(color: t.muted, fontSize: 12),
                     ),
                   ],
                 ),
               ),
-              SizedBox(
-                width: 60,
-                child: Text(
-                  double.tryParse(course.creditHours)?.toStringAsFixed(1) ?? course.creditHours,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: ink,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
+              const SizedBox(width: 12),
+              Container(
+                height: 36,
+                padding: const EdgeInsets.only(left: 12, right: 6),
+                decoration: BoxDecoration(
+                  color: t.fill,
+                  borderRadius: BorderRadius.circular(14),
                 ),
-              ),
-              SizedBox(
-                width: 60,
-                child: Text(
-                  displayPoints,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: ink,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 80,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: SizedBox(
-                    width: 45,
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: selectedGrade,
-                        isDense: true,
-                        isExpanded: true,
-                        alignment: Alignment.centerLeft,
-                        dropdownColor: dropdownBg,
-                        icon: Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          color: muted,
-                          size: 16,
-                        ),
-                        style: TextStyle(
-                          color: ink,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        hint: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 4),
-                            child: Text('-', style: TextStyle(color: muted)),
-                          ),
-                        ),
-                        selectedItemBuilder: (BuildContext context) {
-                          return gradeOptions.map<Widget>((String grade) {
-                            return Align(
-                              alignment: Alignment.centerLeft,
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 4),
-                                child: Text(grade, style: TextStyle(color: ink)),
-                              ),
-                            );
-                          }).toList();
-                        },
-                        items: gradeOptions
-                            .map(
-                              (grade) => DropdownMenuItem<String>(
-                                value: grade,
-                                alignment: Alignment.centerLeft,
-                                child: Text(grade),
-                              ),
-                            )
-                            .toList(growable: false),
-                        onChanged: onChanged,
-                      ),
-                    ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: selectedGrade,
+                    isDense: true,
+                    dropdownColor: dropdownBg,
+                    borderRadius: BorderRadius.circular(22),
+                    icon: Icon(Icons.keyboard_arrow_down_rounded, color: t.muted, size: 18),
+                    style: TextStyle(fontFamily: 'Manrope', color: t.ink, fontSize: 15, fontWeight: FontWeight.w600),
+                    hint: Text('Grade', style: TextStyle(color: t.muted, fontSize: 13)),
+                    items: [
+                      for (final grade in gradeOptions) DropdownMenuItem<String>(value: grade, child: Text(grade)),
+                    ],
+                    onChanged: onChanged,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Divider(color: containerBorder, height: 1),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Row(
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 4),
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              minTileHeight: 32,
+              shape: const Border(),
+              collapsedShape: const Border(),
+              iconColor: t.muted,
+              collapsedIconColor: t.muted,
+              expandedAlignment: Alignment.centerLeft,
+              title: Text(
+                isAbsolute ? 'Graded absolute' : 'Graded relative, class average $mca%',
+                style: TextStyle(color: t.muted, fontSize: 12),
+              ),
+              children: [
+                Wrap(
+                  spacing: 14,
+                  runSpacing: 6,
                   children: [
-                    Text(
-                      'Scheme: ',
-                      style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w500),
-                    ),
-                    const SizedBox(width: 6),
-                    DropdownButton<String>(
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Grading ', style: TextStyle(color: t.muted, fontSize: 12)),
+                  DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
                       value: scheme,
-                      style: TextStyle(color: ink, fontSize: 12, fontWeight: FontWeight.bold),
+                      isDense: true,
+                      style: smallStyle,
                       dropdownColor: dropdownBg,
-                      underline: const SizedBox.shrink(),
+                      icon: Icon(Icons.keyboard_arrow_down_rounded, color: t.muted, size: 16),
                       items: const [
                         DropdownMenuItem(value: 'absolute', child: Text('Absolute')),
                         DropdownMenuItem(value: 'relative', child: Text('Relative')),
                       ],
                       onChanged: (val) {
-                        if (val != null) {
-                          onSchemeChanged(normalizedCode, val);
-                        }
+                        if (val != null) onSchemeChanged(normalizedCode, val);
                       },
+                    ),
+                  ),
+                ],
+              ),
+              if (!isAbsolute)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Class average ', style: TextStyle(color: t.muted, fontSize: 12)),
+                    DropdownButtonHideUnderline(
+                      child: DropdownButton<int>(
+                        value: mca,
+                        isDense: true,
+                        style: smallStyle,
+                        dropdownColor: dropdownBg,
+                        menuMaxHeight: 320,
+                        icon: Icon(Icons.keyboard_arrow_down_rounded, color: t.muted, size: 16),
+                        items: [
+                          for (var val = 30; val <= 91; val++) DropdownMenuItem(value: val, child: Text('$val%')),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) onMcaChanged(normalizedCode, val);
+                        },
+                      ),
                     ),
                   ],
                 ),
-              ),
-              if (!isAbsolute) ...[
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Text(
-                        'MCA: ',
-                        style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w500),
-                      ),
-                      const SizedBox(width: 6),
-                      DropdownButton<int>(
-                        value: mca,
-                        style: TextStyle(color: ink, fontSize: 12, fontWeight: FontWeight.bold),
-                        dropdownColor: dropdownBg,
-                        underline: const SizedBox.shrink(),
-                        items: List.generate(62, (idx) {
-                          final val = 30 + idx;
-                          return DropdownMenuItem(
-                            value: val,
-                            child: Text('$val%'),
-                          );
-                        }),
-                        onChanged: (val) {
-                          if (val != null) {
-                            onMcaChanged(normalizedCode, val);
-                          }
-                        },
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
               ],
-            ],
+            ),
           ),
-          const SizedBox(height: 8),
-          if (mc != null) ...[
-            Row(
-              children: [
-                _buildGradeBadge(context, 'MAX GRADE', maxGrade),
-                const SizedBox(width: 8),
-                _buildGradeBadge(context, 'PREDICTED', predictedGrade),
-              ],
-            ),
-          ] else ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                'No marks history synced for this course',
-                style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w500),
-              ),
-            ),
-          ],
         ],
-      ),
-    );
-  }
-
-  Widget _buildGradeBadge(BuildContext context, String label, String grade) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    Color badgeColor = isDark ? const Color(0xFF334155) : Colors.grey[200]!;
-    Color textColor = isDark ? const Color(0xFF94A3B8) : Colors.grey[700]!;
-
-    if (grade != '—' && grade != 'Invalid') {
-      if (grade.startsWith('A')) {
-        badgeColor = isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5);
-        textColor = isDark ? const Color(0xFF34D399) : const Color(0xFF065F46);
-      } else if (grade.startsWith('B')) {
-        badgeColor = isDark ? const Color(0xFF1E3A8A) : const Color(0xFFDBEAFE);
-        textColor = isDark ? const Color(0xFF60A5FA) : const Color(0xFF1E40AF);
-      } else if (grade.startsWith('C')) {
-        badgeColor = isDark ? const Color(0xFF312E81) : const Color(0xFFE0E7FF);
-        textColor = isDark ? const Color(0xFF818CF8) : const Color(0xFF3730A3);
-      } else if (grade.startsWith('D')) {
-        badgeColor = isDark ? const Color(0xFF78350F) : const Color(0xFFFEF3C7);
-        textColor = isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E);
-      } else {
-        badgeColor = isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2);
-        textColor = isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B);
-      }
-    }
-
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
-          color: badgeColor,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: textColor.withValues(alpha: 0.8),
-                fontSize: 8,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-              ),
-            ),
-            Text(
-              grade,
-              style: TextStyle(
-                color: textColor,
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1168,27 +783,17 @@ class _EmptyGpaState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = _Tones.of(context);
     return Column(
       children: [
-        const Icon(
-          Icons.calculate_outlined,
-          size: 52,
-          color: Color(0xFF6B7788),
-        ),
+        Icon(Icons.calculate_outlined, size: 48, color: t.muted),
         const SizedBox(height: 16),
-        Text(
-          'No transcript data captured yet.',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            color: const Color(0xFF1A2332),
-            fontWeight: FontWeight.w700,
-          ),
-          textAlign: TextAlign.center,
-        ),
+        Text('No grades yet', style: TextStyle(color: t.ink, fontSize: 17, fontWeight: FontWeight.w600), textAlign: TextAlign.center),
         const SizedBox(height: 8),
-        const Text(
-          'Open the transcript sync first so the GPA calculator can load the latest semester.',
+        Text(
+          'Sync your transcript first, then your courses show up here.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Color(0xFF6B7788), height: 1.4),
+          style: TextStyle(color: t.muted, fontSize: 14, height: 1.4),
         ),
       ],
     );
@@ -1197,10 +802,4 @@ class _EmptyGpaState extends StatelessWidget {
 
 typedef ValueChanged2<T, U> = void Function(T value, U value2);
 
-String _formatFixedDecimal(double? value, {int fractionDigits = 2}) {
-  if (value == null) {
-    return '-';
-  }
-
-  return value.toStringAsFixed(fractionDigits);
-}
+String _formatFixedDecimal(double? value, {int fractionDigits = 2}) => value == null ? '-' : value.toStringAsFixed(fractionDigits);

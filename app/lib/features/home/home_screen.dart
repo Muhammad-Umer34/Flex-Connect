@@ -3,25 +3,23 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../main.dart';
-
 import '../../models/attendance_models.dart';
 import '../../models/marks_models.dart';
 import '../../models/transcript_models.dart';
 import '../../models/marks_changelog.dart';
 import '../../models/course_bunk_status.dart';
+import '../../models/semester_info.dart';
 import '../../services/attendance_storage.dart';
 import '../../services/marks_storage.dart';
 import '../../services/marks_changelog_storage.dart';
 import '../../services/transcript_storage.dart';
-import '../../services/home_widget_service.dart';
+import '../../widgets/semester_selection_sheet.dart';
 import '../auth/university_login_webview.dart';
-import 'widgets/course_attendance_card.dart';
-import 'widgets/gpa_snapshot_card.dart';
-import 'widgets/danger_zone_card.dart';
-import 'widgets/smart_sync_card.dart';
 import 'widgets/marks_changelog_sheet.dart';
-import 'widgets/quick_actions_grid.dart';
+import 'widgets/course_wallet.dart';
+import '../attendance/attendance_screen.dart';
+import 'package:app/theme/app_palette.dart';
+import '../../services/semester_selection.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -34,21 +32,16 @@ class _HomeScreenState extends State<HomeScreen> {
   static const String _credentialsKey = 'uni_credentials';
   static const String _dashboardDataKey = 'flex_dashboard_data';
 
-  static const Color _accent = Color(0xFF2563EB); // Royal Blue
-  Color get _ink => Theme.of(context).brightness == Brightness.dark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-  Color get _muted => Theme.of(context).brightness == Brightness.dark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
-  Color get _containerBg => Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E293B) : Colors.white;
-  Color get _containerBorder => Theme.of(context).brightness == Brightness.dark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+  static Color get _accent => AppPalette.accentNow; // Royal Blue
+  Color get _ink => Theme.of(context).brightness == Brightness.dark ? AppPalette.dText : AppPalette.ink;
+  Color get _muted => Theme.of(context).brightness == Brightness.dark ? AppPalette.dMuted : AppPalette.muted;
+  Color get _containerBg => Theme.of(context).brightness == Brightness.dark ? AppPalette.dSurface : Colors.white;
 
-  String? _rollNumber;
   String? _studentName;
   String? _profilePhotoUrl;
   String? _profilePhotoBase64;
-  String? _degree;
-  String? _campus;
-  String? _batch;
-  String? _status;
   bool _isLoading = true;
+  bool _hideGpa = false;
   String? _selectedSemesterCode;
 
   // Background Sync state
@@ -59,7 +52,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Cached computed values — refreshed only when data changes
   List<CourseBunkStatus> _cachedBunkStatuses = const [];
-  List<Map<String, String>> _cachedSemesterOptions = const [];
+  List<SemesterInfo> _cachedSemesters = const [];
 
   AttendanceSnapshot? _attendanceSnapshot;
   MarksSnapshot? _marksSnapshot;
@@ -69,8 +62,20 @@ class _HomeScreenState extends State<HomeScreen> {
   List<AttendanceCourse> get _attendanceCourses =>
       _attendanceSnapshot?.courses ?? const [];
 
-
-
+  SemesterInfo get _activeSemesterInfo {
+    if (_cachedSemesters.isEmpty) {
+      return const SemesterInfo(
+        code: '',
+        name: 'Current Semester',
+        isEnded: false,
+        isCurrent: true,
+      );
+    }
+    return _cachedSemesters.firstWhere(
+      (s) => s.code == _selectedSemesterCode,
+      orElse: () => _cachedSemesters.first,
+    );
+  }
 
   // Safe helper: reading latest transcript CGPA/SGPA
   String? get _latestTranscriptCgpa {
@@ -80,11 +85,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return _transcriptSnapshot!.semesters.last.cgpa;
   }
 
+  /// SGPA of the semester picked on Home (falls back to the latest one).
   String? get _latestTranscriptSgpa {
     if (_transcriptSnapshot == null || _transcriptSnapshot!.semesters.isEmpty) {
       return null;
     }
-    return _transcriptSnapshot!.semesters.last.sgpa;
+    final sems = _transcriptSnapshot!.semesters;
+    return sems
+        .firstWhere((s) => SemesterInfo.codeFromName(s.name) == _selectedSemesterCode, orElse: () => sems.last)
+        .sgpa;
   }
 
   // Safe helper: detecting whether marks/transcript/attendance data exists
@@ -135,60 +144,17 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     _cachedBunkStatuses = statuses;
 
-
-    final options = <Map<String, String>>[];
-    if (_transcriptSnapshot != null && _transcriptSnapshot!.semesters.isNotEmpty) {
-      final seenCodes = <String>{};
-      for (final sem in _transcriptSnapshot!.semesters) {
-        final semName = sem.name.trim();
-        if (semName.isNotEmpty) {
-          final parts = semName.split(RegExp(r'\s+'));
-          if (parts.length == 2) {
-            final term = parts[0];
-            final yrStr = parts[1];
-            final yr = int.tryParse(yrStr);
-            if (yr != null) {
-              final termLower = term.toLowerCase();
-              int termCode = 3; // Fall
-              if (termLower.contains('spring')) {
-                termCode = 1;
-              } else if (termLower.contains('summer')) {
-                termCode = 2;
-              }
-              final code = '$yr$termCode';
-              if (!seenCodes.contains(code)) {
-                seenCodes.add(code);
-                final formattedName = '${term[0].toUpperCase()}${term.substring(1).toLowerCase()} $yr';
-                options.add({'name': formattedName, 'code': code});
-              }
-            }
-          }
-        }
-      }
-      // Sort in descending order of code (latest semester first)
-      options.sort((a, b) => int.parse(b['code']!).compareTo(int.parse(a['code']!)));
-    } else if (_attendanceSnapshot != null && _attendanceSnapshot!.semesters.isNotEmpty) {
-      final seenCodes = <String>{};
-      for (final sem in _attendanceSnapshot!.semesters) {
-        final code = sem.id.trim();
-        final name = sem.name.trim();
-        if (code.isNotEmpty && !seenCodes.contains(code)) {
-          seenCodes.add(code);
-          options.add({'name': name.isNotEmpty ? name : 'Semester $code', 'code': code});
-        }
-      }
-      options.sort((a, b) => (int.tryParse(b['code']!) ?? 0).compareTo(int.tryParse(a['code']!) ?? 0));
-    } else {
-      // First-time users before sync: show a generic loading placeholder
-      options.add({'name': 'Latest Semester', 'code': ''});
-    }
-    _cachedSemesterOptions = options;
+    final sems = SemesterInfo.fromSnapshots(
+      transcript: _transcriptSnapshot,
+      attendance: _attendanceSnapshot,
+    );
+    _cachedSemesters = sems;
 
     // Ensure selected semester code is valid and present in options
-    if (options.isNotEmpty) {
-      final hasSelected = options.any((opt) => opt['code'] == _selectedSemesterCode);
+    if (sems.isNotEmpty) {
+      final hasSelected = sems.any((opt) => opt.code == _selectedSemesterCode);
       if (!hasSelected) {
-        _selectedSemesterCode = options.first['code'];
+        _selectedSemesterCode = sems.first.code;
       }
     }
   }
@@ -270,31 +236,37 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String? _getDefaultSemesterCode(String? rollNumber) {
     if (_transcriptSnapshot != null && _transcriptSnapshot!.semesters.isNotEmpty) {
-      final lastSem = _transcriptSnapshot!.semesters.last.name.trim();
-      final parts = lastSem.split(RegExp(r'\s+'));
-      if (parts.length == 2) {
-        final term = parts[0].toLowerCase();
-        final yr = int.tryParse(parts[1]);
-        if (yr != null) {
-          int tCode = 3;
-          if (term.contains('spring')) {
-            tCode = 1;
-          } else if (term.contains('summer')) {
-            tCode = 2;
-          }
-          return '$yr$tCode';
-        }
-      }
+      return SemesterInfo.codeFromName(_transcriptSnapshot!.semesters.last.name);
     }
     return null;
   }
 
+  void _openSemesterSelectionSheet() {
+    SemesterSelectionSheet.show(
+      context,
+      currentSelectedCode: _selectedSemesterCode,
+      transcriptSnapshot: _transcriptSnapshot,
+      attendanceSnapshot: _attendanceSnapshot,
+      onSemesterSelected: _updateSelectedSemester,
+    );
+  }
+
+  Future<void> _toggleHideGpa() async {
+    setState(() => _hideGpa = !_hideGpa);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('home_hide_gpa', _hideGpa);
+  }
 
   Future<void> _updateSelectedSemester(String val) async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setString('flex_selected_sync_semester', val);
+    await SemesterSelection.select(val);
+    final attendanceSnapshot = await AttendanceStorage.load(val);
+    final marksSnapshot = await MarksStorage.load(val);
+    if (!mounted) return;
     setState(() {
       _selectedSemesterCode = val;
+      _attendanceSnapshot = attendanceSnapshot;
+      _marksSnapshot = marksSnapshot;
+      _recomputeCachedValues();
     });
   }
 
@@ -302,6 +274,19 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadHomeData();
+    SemesterSelection.code.addListener(_onSemesterChanged);
+  }
+
+  @override
+  void dispose() {
+    SemesterSelection.code.removeListener(_onSemesterChanged);
+    super.dispose();
+  }
+
+  // Keeps Home in step if the semester changes anywhere else (for example after a sync).
+  void _onSemesterChanged() {
+    final code = SemesterSelection.code.value;
+    if (code != null && code != _selectedSemesterCode) _updateSelectedSemester(code);
   }
 
   Future<void> _loadHomeData() async {
@@ -334,17 +319,9 @@ class _HomeScreenState extends State<HomeScreen> {
       profilePhotoBase64 = storedProfileBase64;
     }
 
-    final savedDegree = preferences.getString('student_degree') ?? parsedDashboard['degree'];
-    final savedCampus = preferences.getString('student_campus') ?? parsedDashboard['campus'];
-    final savedBatch = preferences.getString('student_batch') ?? parsedDashboard['batch'];
-    final savedStatus = preferences.getString('student_status') ?? parsedDashboard['status'];
     final savedRollNumber = preferences.getString('student_roll_number') ?? rollNumber ?? parsedDashboard['rollNumber'];
 
-    final attendanceSnapshot = await AttendanceStorage.load();
-    final marksSnapshot = await MarksStorage.load();
     final transcriptSnapshot = await TranscriptStorage.load();
-    final changelog = await MarksChangelogStorage.load();
-
     var savedSemCode = preferences.getString('flex_selected_sync_semester');
     if (savedSemCode == null && transcriptSnapshot != null && transcriptSnapshot.semesters.isNotEmpty) {
       savedSemCode = _getDefaultSemesterCode(savedRollNumber);
@@ -352,24 +329,25 @@ class _HomeScreenState extends State<HomeScreen> {
         await preferences.setString('flex_selected_sync_semester', savedSemCode);
       }
     }
+    SemesterSelection.code.value = savedSemCode;
+
+    final attendanceSnapshot = await AttendanceStorage.load(savedSemCode);
+    final marksSnapshot = await MarksStorage.load(savedSemCode);
+    final changelog = await MarksChangelogStorage.load();
 
     if (!mounted) {
       return;
     }
 
     setState(() {
-      _rollNumber = savedRollNumber;
       _studentName = parsedDashboard['studentName'];
       _profilePhotoUrl = parsedDashboard['profilePhotoUrl'];
       _profilePhotoBase64 = profilePhotoBase64;
-      _degree = savedDegree;
-      _campus = savedCampus;
-      _batch = savedBatch;
-      _status = savedStatus;
       _attendanceSnapshot = attendanceSnapshot;
       _marksSnapshot = marksSnapshot;
       _transcriptSnapshot = transcriptSnapshot;
       _recentMarksChanges = changelog;
+      _hideGpa = preferences.getBool('home_hide_gpa') ?? false;
       _selectedSemesterCode = savedSemCode;
       _isLoading = false;
       _recomputeCachedValues();
@@ -439,85 +417,6 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _showLogoutConfirmationDialog() async {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: Row(
-            children: const [
-              Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 28),
-              SizedBox(width: 12),
-              Text(
-                'Logout & Reset App',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            'Are you sure you want to logout? This will permanently delete all saved credentials, attendance, marks, and transcripts from this device.',
-            style: TextStyle(
-              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
-              fontSize: 14,
-              height: 1.5,
-            ),
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(
-                'Cancel',
-                style: TextStyle(
-                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                Navigator.of(dialogContext).pop();
-                setState(() {
-                  _isLoading = true;
-                });
-                
-                final preferences = await SharedPreferences.getInstance();
-                await preferences.clear();
-                MarksStorage.highlightedCoursesNotifier.value = [];
-                await HomeWidgetService.updateNextClassWidget();
-                
-                if (!mounted) return;
-                RestartWidget.restartApp(context);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFEF4444),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              child: const Text(
-                'Logout & Wipe',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   void _onSyncComplete() {
     if (!mounted) return;
     setState(() {
@@ -527,15 +426,15 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     _loadHomeData();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Row(
           children: [
-            Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+            Icon(Icons.check_circle_rounded, color: AppPalette.onAccentNow, size: 20),
             SizedBox(width: 8),
             Text('Synced successfully!'),
           ],
         ),
-        backgroundColor: Color(0xFF10B981),
+        backgroundColor: AppPalette.success,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -559,12 +458,12 @@ class _HomeScreenState extends State<HomeScreen> {
       SnackBar(
         content: Row(
           children: [
-            const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
+            Icon(Icons.error_outline_rounded, color: AppPalette.onAccentNow, size: 20),
             const SizedBox(width: 8),
             Expanded(child: Text('Sync failed: $error')),
           ],
         ),
-        backgroundColor: const Color(0xFFEF4444),
+        backgroundColor: AppPalette.danger,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -606,39 +505,28 @@ class _HomeScreenState extends State<HomeScreen> {
             width: double.infinity,
             constraints: const BoxConstraints(maxWidth: 460),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                width: 1,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.15),
-                  blurRadius: 24,
-                  offset: const Offset(0, 12),
-                ),
-              ],
+              color: isDark ? AppPalette.dSurface : Colors.white,
+              borderRadius: BorderRadius.circular(22),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(22),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
                     padding: const EdgeInsets.fromLTRB(20, 16, 12, 16),
-                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                    color: isDark ? AppPalette.dBg : AppPalette.bg,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.shield_outlined, color: _accent, size: 20),
+                            Icon(Icons.shield_outlined, color: _accent, size: 20),
                             const SizedBox(width: 8),
                             Text(
-                              'Verification Required',
+                              'Verification required',
                               style: TextStyle(
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w600,
                                 fontSize: 16,
                                 color: _ink,
                               ),
@@ -656,7 +544,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   Divider(
                     height: 1,
-                    color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                    color: isDark ? AppPalette.dBorder : AppPalette.border,
                   ),
                   SizedBox(
                     height: 520,
@@ -686,7 +574,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                    color: isDark ? AppPalette.dBg : AppPalette.bg,
                     width: double.infinity,
                     child: Text(
                       'Complete the verification challenge above to proceed with data synchronization.',
@@ -716,19 +604,8 @@ class _HomeScreenState extends State<HomeScreen> {
       child: SafeArea(
         child: Container(
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-              width: 1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            color: isDark ? AppPalette.dSurface : Colors.white,
+            borderRadius: BorderRadius.circular(22),
           ),
           padding: const EdgeInsets.all(16),
           child: Row(
@@ -740,7 +617,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: _accent.withValues(alpha: 0.08),
                   shape: BoxShape.circle,
                 ),
-                child: const Center(
+                child: Center(
                   child: SizedBox(
                     width: 20,
                     height: 20,
@@ -757,13 +634,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'SYNCING PORTAL IN BACKGROUND',
+                    Text(
+                      'Syncing portal in background',
                       style: TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
                         color: _accent,
-                        letterSpacing: 1.0,
+                        letterSpacing: 0,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -782,9 +659,9 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(width: 8),
               IconButton(
-                icon: const Icon(Icons.cancel_outlined, color: Color(0xFFEF4444), size: 20),
+                icon: Icon(Icons.cancel_outlined, color: AppPalette.danger, size: 20),
                 onPressed: _onCancelSync,
-                tooltip: 'Cancel Sync',
+                tooltip: 'Cancel sync',
               ),
             ],
           ),
@@ -819,218 +696,55 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final imageProvider = _profileImageProvider();
-    
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final hour = DateTime.now().hour;
+    final greeting = hour < 12 ? 'Good morning' : (hour < 17 ? 'Good afternoon' : 'Good evening');
+
+    return Row(
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0),
-                      width: 1,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.03),
-                        blurRadius: 4,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(9),
-                    child: Image.asset(
-                      'assets/logo.jpg',
-                      width: 36,
-                      height: 36,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  'FLEX CONNECT',
-                  style: TextStyle(
-                    color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF1E3A8A),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.5,
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isDark ? const Color(0xFF334155) : const Color(0xFFDBEAFE),
-                      width: 1,
-                    ),
-                  ),
-                  child: IconButton(
-                    icon: const Icon(
-                      Icons.sync,
-                      color: _accent,
-                      size: 18,
-                    ),
-                    tooltip: 'Sync Data',
-                    onPressed: _isLoading ? null : _openUniversityLogin,
-                    constraints: const BoxConstraints(),
-                    padding: const EdgeInsets.all(8),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E293B) : const Color(0xFFFEF2F2),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isDark ? const Color(0xFF334155) : const Color(0xFFFEE2E2),
-                      width: 1,
-                    ),
-                  ),
-                  child: IconButton(
-                    icon: const Icon(
-                      Icons.logout_rounded,
-                      color: Color(0xFFEF4444),
-                      size: 18,
-                    ),
-                    tooltip: 'Logout & Wipe Data',
-                    onPressed: _isLoading ? null : _showLogoutConfirmationDialog,
-                    constraints: const BoxConstraints(),
-                    padding: const EdgeInsets.all(8),
-                  ),
-                ),
-              ],
-            ),
-          ],
+        CircleAvatar(
+          radius: 21,
+          backgroundColor: isDark ? AppPalette.dAccentSoft : AppPalette.lAccentSoft,
+          backgroundImage: imageProvider,
+          onBackgroundImageError: imageProvider == null ? null : (_, _) {},
+          child: imageProvider == null
+              ? Icon(Icons.person_outline_rounded, size: 22, color: isDark ? AppPalette.dAccent : AppPalette.lAccent)
+              : null,
         ),
-        const SizedBox(height: 20),
-        Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B) : Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0), width: 1),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(greeting, style: TextStyle(color: _muted, fontSize: 13)),
+              Text(
+                _studentName?.trim() ?? 'Student',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: _ink, fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: -0.3),
               ),
             ],
           ),
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Stack(
+        ),
+        const SizedBox(width: 12),
+        Material(
+          color: isDark ? AppPalette.dRaised : AppPalette.lSurface,
+          shape: const StadiumBorder(),
+          child: InkWell(
+            onTap: _openSemesterSelectionSheet,
+            customBorder: const StadiumBorder(),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: const Color(0xFFE2E8F0), width: 2),
-                    ),
-                    child: CircleAvatar(
-                      radius: 28,
-                      backgroundColor: const Color(0xFFF8FAFC),
-                      backgroundImage: imageProvider,
-                      onBackgroundImageError: imageProvider == null ? null : (_, _) {},
-                      child: imageProvider == null
-                          ? const Icon(Icons.person, size: 28, color: _accent)
-                          : null,
-                    ),
-                  ),
-                  if (_status?.trim().toLowerCase() == 'current')
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: Container(
-                        width: 14,
-                        height: 14,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF10B981),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
-                        ),
-                      ),
-                    ),
+                  Text(_activeSemesterInfo.name, style: TextStyle(color: _ink, fontSize: 13, fontWeight: FontWeight.w500)),
+                  const SizedBox(width: 2),
+                  Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: _muted),
                 ],
               ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'WELCOME BACK',
-                      style: TextStyle(
-                        color: _muted,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _studentName?.trim() ?? 'Student',
-                      style: TextStyle(
-                        color: _ink,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: -0.3,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        if (_rollNumber != null && _rollNumber!.isNotEmpty)
-                          _buildMiniBadge(
-                            _rollNumber!.trim(),
-                            isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
-                            isDark ? const Color(0xFFF1F5F9) : const Color(0xFF475569),
-                          ),
-                        if (_degree != null && _degree!.isNotEmpty)
-                          _buildMiniBadge(
-                            _degree!.trim(),
-                            isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
-                            isDark ? const Color(0xFFF1F5F9) : const Color(0xFF475569),
-                          ),
-                        if (_campus != null && _campus!.isNotEmpty)
-                          _buildMiniBadge(
-                            _campus!.trim(),
-                            isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
-                            isDark ? const Color(0xFFF1F5F9) : const Color(0xFF475569),
-                          ),
-                        if (_batch != null && _batch!.isNotEmpty)
-                          _buildMiniBadge(
-                            _batch!.trim(),
-                            isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
-                            isDark ? const Color(0xFFF1F5F9) : const Color(0xFF475569),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ],
@@ -1038,332 +752,172 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildMarksAlertBanner() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final count = _recentMarksChanges.length;
 
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEFF6FF),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF2563EB).withOpacity(0.3), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2563EB).withOpacity(0.06),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+    return Material(
+      color: _containerBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
       ),
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2563EB).withOpacity(0.12),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.notifications_active_rounded,
-              color: Color(0xFF2563EB),
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          MarksChangelogSheet.show(
+            context,
+            entries: _recentMarksChanges,
+            onDismissed: () async {
+              await MarksChangelogStorage.clear();
+              MarksStorage.highlightedCoursesNotifier.value = [];
+              if (mounted) {
+                setState(() {
+                  _recentMarksChanges = [];
+                });
+              }
+            },
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(color: _accent, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'NEW MARKS DETECTED',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF2563EB),
-                        letterSpacing: 0.8,
-                      ),
+                    Text(
+                      count == 1 ? '1 new mark' : '$count new marks',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: _ink),
                     ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2563EB),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '$count',
-                        style: const TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Updated on your portal since you last checked',
+                      style: TextStyle(fontSize: 12, color: _muted),
                     ),
                   ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '$count mark ${count == 1 ? "entry has" : "entries have"} been updated on your portal.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
-                    fontWeight: FontWeight.w500,
+              ),
+              Text('View', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _accent)),
+              Icon(Icons.chevron_right_rounded, size: 18, color: _accent),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSummary(BuildContext context) {
+    final cgpa = _hideGpa ? '••••' : (_latestTranscriptCgpa ?? '—');
+    final sgpa = _hideGpa ? '••••' : (_latestTranscriptSgpa ?? '—');
+    final attended = _attendanceCourses.fold<int>(0, (s, c) => s + c.attendedCount);
+    final total = _attendanceCourses.fold<int>(0, (s, c) => s + c.totalLectures);
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    cgpa,
+                    style: TextStyle(color: _ink, fontSize: 52, fontWeight: FontWeight.w700, letterSpacing: -2.2, height: 1.1),
                   ),
-                ),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: () {
-              MarksChangelogSheet.show(
-                context,
-                entries: _recentMarksChanges,
-                onDismissed: () async {
-                  await MarksChangelogStorage.clear();
-                  MarksStorage.highlightedCoursesNotifier.value = [];
-                  if (mounted) {
-                    setState(() {
-                      _recentMarksChanges = [];
-                    });
-                  }
-                },
-              );
-            },
-            style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFF2563EB),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('View', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                Icon(Icons.chevron_right_rounded, size: 16),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMiniBadge(String text, Color bg, Color textCol) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        text.toUpperCase(),
-        style: TextStyle(
-          color: textCol,
-          fontSize: 9,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 0.5,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatsSection(BuildContext context) {
-    final cgpaVal = _latestTranscriptCgpa ?? '-';
-    final sgpaVal = _latestTranscriptSgpa ?? '-';
-
-    final dangerCount = _attendanceCourses.where((c) => c.isInDanger).length;
-    final dangerCoursesVal = _hasAttendanceData ? '$dangerCount' : '-';
-    final Color dangerColor = dangerCount > 0 ? const Color(0xFFEF4444) : const Color(0xFF10B981);
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'DANGER COURSES',
-                style: TextStyle(
-                  color: _muted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: _hideGpa ? 'Show GPA' : 'Hide GPA',
+                    onPressed: _toggleHideGpa,
+                    icon: Icon(_hideGpa ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20, color: _muted),
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                dangerCoursesVal,
-                style: TextStyle(
-                  color: dangerColor,
-                  fontSize: 44,
-                  fontWeight: FontWeight.w400,
-                  letterSpacing: -0.5,
-                ),
-              ),
+              Text('CGPA, SGPA $sgpa', style: TextStyle(color: _muted, fontSize: 13)),
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'CUMULATIVE CGPA',
-                style: TextStyle(
-                  color: _muted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                cgpaVal,
-                style: TextStyle(
-                  color: _ink,
-                  fontSize: 44,
-                  fontWeight: FontWeight.w400,
-                  letterSpacing: -0.5,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'LATEST SGPA',
-                style: TextStyle(
-                  color: _muted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                sgpaVal,
-                style: TextStyle(
-                  color: _ink,
-                  fontSize: 44,
-                  fontWeight: FontWeight.w400,
-                  letterSpacing: -0.5,
-                ),
-              ),
-            ],
-          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              total > 0 ? '${(attended / total * 100).round()}%' : '—',
+              style: TextStyle(color: _ink, fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: -1),
+            ),
+            Text('Attendance', style: TextStyle(color: _muted, fontSize: 13)),
+          ],
         ),
       ],
     );
   }
 
-
-  Widget _buildSmartSyncCard() {
-    return SmartSyncCard(
-      isLoading: _isLoading,
-      onSyncPressed: _openUniversityLogin,
-      selectedSemesterCode: _selectedSemesterCode,
-      cachedSemesterOptions: _cachedSemesterOptions,
-      onSemesterChanged: _updateSelectedSemester,
-      hasAnyData: _hasAnyData,
-      latestSyncTime: _latestSyncTime,
-    );
+  MarksCourse? _marksFor(AttendanceCourse course) {
+    if (_marksSnapshot == null) return null;
+    final code = course.courseCode.trim().replaceAll(' ', '').toUpperCase();
+    final paneId = course.paneId.trim().toUpperCase();
+    for (final c in _marksSnapshot!.courses) {
+      final cCode = c.courseCode.trim().replaceAll(' ', '').toUpperCase();
+      if ((code.isNotEmpty && cCode == code) || c.paneId.trim().toUpperCase() == paneId) return c;
+    }
+    return null;
   }
 
-  Widget _buildDangerZone() {
-    return DangerZoneCard(
-      attendanceCourses: _attendanceCourses,
-      hasTranscriptData: _hasTranscriptData,
-      hasMarksData: _hasMarksData,
-    );
-  }
-
-  Widget _buildGpaSnapshot() {
-    return GpaSnapshotCard(
-      transcriptSnapshot: _transcriptSnapshot,
-    );
-  }
-
-  Widget _buildAttendanceAndBunkHeader(BuildContext context) {
-    return Row(
-      children: [
-        Icon(
-          Icons.event_available_outlined,
-          color: _ink,
-          size: 18,
-        ),
-        const SizedBox(width: 8),
-        Text(
-          'Attendance & Bunk Status',
-          style: TextStyle(
-            color: _ink,
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCourseBunkList() {
+  Widget _buildWallet() {
     if (_cachedBunkStatuses.isEmpty) {
       return Container(
         width: double.infinity,
-        decoration: BoxDecoration(
-          color: _containerBg,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: _containerBorder, width: 1),
-        ),
-        padding: const EdgeInsets.all(16),
-        child: Text(
-          'No course attendance data stored yet. Pull to refresh or tap the sync button to fetch.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: _muted, fontSize: 13, fontWeight: FontWeight.w500),
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(color: _containerBg, borderRadius: BorderRadius.circular(26)),
+        child: Column(
+          children: [
+            Icon(Icons.style_outlined, size: 32, color: _muted),
+            const SizedBox(height: 10),
+            Text('Your courses show up here', style: TextStyle(color: _ink, fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text(
+              'Sync with Flex to load attendance and marks for this semester.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: _muted, fontSize: 13, height: 1.45),
+            ),
+          ],
         ),
       );
     }
+    return CourseWallet(
+      statuses: _cachedBunkStatuses,
+      marksFor: _marksFor,
+      onOpen: (course) => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => CourseAttendanceScreen(course: course)),
+      ),
+    );
+  }
 
-    return Column(
-      children: _cachedBunkStatuses
-          .map(
-            (status) {
-              // Find matching marks course
-              MarksCourse? matchedMarks;
-              if (_marksSnapshot != null) {
-                final code = status.course.courseCode.trim().replaceAll(' ', '').toUpperCase();
-                final paneId = status.course.paneId.trim().toUpperCase();
-                for (final c in _marksSnapshot!.courses) {
-                  final cCode = c.courseCode.trim().replaceAll(' ', '').toUpperCase();
-                  final cPaneId = c.paneId.trim().toUpperCase();
-                  if ((code.isNotEmpty && cCode == code) || cPaneId == paneId) {
-                    matchedMarks = c;
-                    break;
-                  }
-                }
-              }
-
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: CourseAttendanceCard(
-                  course: status.course,
-                  marksCourse: matchedMarks,
-                ),
-              );
-            },
-          )
-          .toList(growable: false),
+  Widget _buildSyncLine() {
+    final t = _latestSyncTime?.toLocal();
+    String label = 'Not synced yet';
+    if (t != null) {
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      final now = DateTime.now();
+      final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+      final time = '$h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
+      final sameDay = t.year == now.year && t.month == now.month && t.day == now.day;
+      label = sameDay ? 'Synced today at $time' : 'Synced ${t.day} ${months[t.month - 1]} at $time';
+    }
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: TextStyle(color: _muted, fontSize: 13))),
+        TextButton.icon(
+          onPressed: _isLoading || _isSyncing ? null : _openUniversityLogin,
+          icon: const Icon(Icons.sync_rounded, size: 18),
+          label: const Text('Sync now'),
+        ),
+      ],
     );
   }
 
@@ -1382,41 +936,21 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: _accent,
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _buildHeader(context),
+                          const SizedBox(height: 24),
+                          _buildSummary(context),
                           if (_recentMarksChanges.isNotEmpty) ...[
                             const SizedBox(height: 16),
                             _buildMarksAlertBanner(),
                           ],
-                          const SizedBox(height: 24),
-                          const QuickActionsGrid(),
-                          const SizedBox(height: 24),
-                          _buildStatsSection(context),
-                          const SizedBox(height: 32),
-                          _buildSmartSyncCard(),
-                          const SizedBox(height: 16),
-                          _buildDangerZone(),
-                          const SizedBox(height: 16),
-                          _buildGpaSnapshot(),
-                          const SizedBox(height: 32),
-                          _buildAttendanceAndBunkHeader(context),
-                          const SizedBox(height: 16),
-                          _buildCourseBunkList(),
-                          const SizedBox(height: 24),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Text(
-                              'Background sync will keep your records up to date without interrupting your experience.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: _muted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
+                          const SizedBox(height: 22),
+                          _buildWallet(),
+                          const SizedBox(height: 14),
+                          _buildSyncLine(),
                         ],
                       ),
                     ),

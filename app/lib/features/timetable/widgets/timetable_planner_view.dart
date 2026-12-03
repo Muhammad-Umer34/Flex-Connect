@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../models/timetable_models.dart';
 import '../utils/timetable_utils.dart';
+import 'package:app/theme/app_palette.dart';
 
 class TimetablePlannerView extends StatefulWidget {
   const TimetablePlannerView({
@@ -43,9 +44,9 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
   String _searchQuery = '';
   String? _searchedCourseName;
 
-  static const Color _ink = Color(0xFF0F172A);
-  static const Color _muted = Color(0xFF6B7280);
-  static const Color _accent = Color(0xFF2563EB);
+  static Color get _ink => AppPalette.isDarkNow ? AppPalette.dText : AppPalette.ink;
+  static Color get _muted => AppPalette.isDarkNow ? AppPalette.dMuted : AppPalette.muted;
+  static Color get _accent => AppPalette.accentNow;
 
   @override
   void dispose() {
@@ -56,12 +57,11 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
   Widget _buildSearchSection(Color deptColor, bool isDark) {
     if (widget.snapshot == null || widget.selectedDept == null) return const SizedBox.shrink();
 
-    final textInk = isDark ? Colors.white : _ink;
-    final textMuted = isDark ? const Color(0xFF94A3B8) : _muted;
-    final cardBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
-    final cardBorder = isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9);
-    final fieldFill = isDark ? const Color(0xFF0F172A) : Colors.white;
-    final fieldBorder = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final textInk = isDark ? AppPalette.dText : _ink;
+    final textMuted = isDark ? AppPalette.dMuted : _muted;
+    final cardBg = isDark ? AppPalette.dSurface : AppPalette.surface;
+    final cardBorder = isDark ? AppPalette.dBorder : AppPalette.fill;
+    final fieldFill = isDark ? AppPalette.dBg : AppPalette.fill;
 
     // 1. Get all unique courses in this department
     final deptSections = widget.snapshot!.sections[widget.selectedDept!] ?? [];
@@ -78,8 +78,7 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
     return Container(
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: cardBorder, width: 1),
+        borderRadius: BorderRadius.circular(22),
       ),
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -90,8 +89,8 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
               Icon(Icons.search_rounded, color: deptColor),
               const SizedBox(width: 8),
               Text(
-                'Search & Add Course',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: textInk),
+                'Search and add a course',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: textInk),
               ),
             ],
           ),
@@ -101,8 +100,8 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
             style: TextStyle(color: textInk),
             decoration: InputDecoration(
               hintText: 'Type course name...',
-              hintStyle: TextStyle(color: isDark ? const Color(0xFF64748B) : textMuted),
-              prefixIcon: Icon(Icons.search_outlined, color: isDark ? const Color(0xFF64748B) : textMuted),
+              hintStyle: TextStyle(color: isDark ? AppPalette.dFaint : textMuted),
+              prefixIcon: Icon(Icons.search_outlined, color: isDark ? AppPalette.dFaint : textMuted),
               fillColor: fieldFill,
               filled: true,
               suffixIcon: _searchQuery.isNotEmpty
@@ -118,15 +117,15 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                   : null,
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: fieldBorder),
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: fieldBorder),
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(14),
                 borderSide: BorderSide(color: deptColor),
               ),
             ),
@@ -143,9 +142,8 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
             Container(
               constraints: const BoxConstraints(maxHeight: 180),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF0F172A) : Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: fieldBorder),
+                color: isDark ? AppPalette.dBg : AppPalette.fill,
+                borderRadius: BorderRadius.circular(22),
               ),
               child: ListView.builder(
                 shrinkWrap: true,
@@ -177,7 +175,7 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
               children: [
                 Text(
                   'Search Result:',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: textMuted),
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: textMuted),
                 ),
                 IconButton(
                   icon: Icon(Icons.close, size: 18, color: textMuted),
@@ -209,12 +207,12 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
 
               return Container(
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF0F172A) : Colors.white,
-                  borderRadius: BorderRadius.circular(12),
+                  color: isDark ? AppPalette.dBg : AppPalette.fill,
+                  borderRadius: BorderRadius.circular(22),
                   border: Border.all(
                     color: currentSectionClashes
-                        ? (isDark ? const Color(0xFF991B1B) : const Color(0xFFFCA5A5))
-                        : fieldBorder,
+                        ? (isDark ? AppPalette.dDangerSoft : AppPalette.dangerLine)
+                        : Colors.transparent,
                     width: 1,
                   ),
                 ),
@@ -224,7 +222,7 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                   children: [
                     Text(
                       courseName,
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: textInk),
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: textInk),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -233,13 +231,13 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                     ),
                     if (currentSectionClashes) ...[
                       const SizedBox(height: 8),
-                      const Row(
+                      Row(
                         children: [
-                          Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 16),
+                          Icon(Icons.warning_amber_rounded, color: AppPalette.danger, size: 16),
                           SizedBox(width: 4),
                           Text(
                             'Time conflict with another course!',
-                            style: TextStyle(color: Color(0xFFEF4444), fontSize: 11, fontWeight: FontWeight.bold),
+                            style: TextStyle(color: AppPalette.danger, fontSize: 11, fontWeight: FontWeight.w600),
                           ),
                         ],
                       ),
@@ -250,13 +248,12 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                       children: [
                         Row(
                           children: [
-                            Text('Sec: ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: textInk)),
+                            Text('Sec: ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textInk)),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                               decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: fieldBorder),
+                                color: isDark ? AppPalette.dSurface : Colors.white,
+                                borderRadius: BorderRadius.circular(12),
                               ),
                               child: DropdownButtonHideUnderline(
                                 child: SizedBox(
@@ -264,8 +261,8 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                                   child: DropdownButton<String>(
                                     value: currentSection,
                                     isDense: true,
-                                    dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                    style: TextStyle(color: deptColor, fontWeight: FontWeight.bold, fontSize: 11),
+                                    dropdownColor: isDark ? AppPalette.dSurface : Colors.white,
+                                    style: TextStyle(fontFamily: 'Manrope', color: deptColor, fontWeight: FontWeight.w600, fontSize: 11),
                                     onChanged: (String? newSec) {
                                       if (newSec != null) {
                                         if (isSelected) {
@@ -282,7 +279,7 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                                         value: s,
                                         child: Text(
                                           itemClashes ? '$s (Clash)' : s,
-                                          style: TextStyle(color: isDark ? Colors.white : _ink),
+                                          style: TextStyle(color: isDark ? AppPalette.dText : _ink),
                                         ),
                                       );
                                     }).toList(),
@@ -294,7 +291,7 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                         ),
                         TextButton(
                           style: TextButton.styleFrom(
-                            foregroundColor: isSelected ? Colors.red : Colors.green,
+                            foregroundColor: isSelected ? AppPalette.danger : AppPalette.success,
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                           ),
                           onPressed: () {
@@ -307,7 +304,7 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                           },
                           child: Text(
                             isSelected ? 'Remove' : 'Add to Timetable',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
                           ),
                         ),
                       ],
@@ -329,13 +326,11 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    final textInk = isDark ? Colors.white : _ink;
-    final textMuted = isDark ? const Color(0xFF94A3B8) : _muted;
-    final cardBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
-    final cardBorder = isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9);
-    final fieldBorder = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final textInk = isDark ? AppPalette.dText : _ink;
+    final textMuted = isDark ? AppPalette.dMuted : _muted;
+    final cardBg = isDark ? AppPalette.dSurface : AppPalette.surface;
 
-    final deptColor = widget.selectedDept != null ? getDeptColor(widget.selectedDept!) : Colors.indigo;
+    final deptColor = widget.selectedDept != null ? getDeptColor(widget.selectedDept!) : AppPalette.accentNow;
 
     // 1. Get all courses in the parent section (e.g. CS-6B)
     final parentEvents = widget.snapshot!.schedule.where((e) => widget.sectionMatches(e.section, widget.selectedSection!)).toList();
@@ -360,8 +355,8 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Classes for Section ${widget.selectedSection}',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textInk),
+              'Classes for section ${widget.selectedSection}',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: textInk),
             ),
             TextButton(
               style: TextButton.styleFrom(foregroundColor: _accent),
@@ -373,7 +368,7 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                 }
                 setState(() {});
               },
-              child: const Text('Add All', style: TextStyle(fontWeight: FontWeight.bold)),
+              child: const Text('Add all', style: TextStyle(fontWeight: FontWeight.w600)),
             ),
           ],
         ),
@@ -400,11 +395,11 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
               margin: const EdgeInsets.symmetric(vertical: 6),
               decoration: BoxDecoration(
                 color: cardBg,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(22),
                 border: Border.all(
                   color: currentSectionClashes
-                      ? (isDark ? const Color(0xFF991B1B) : const Color(0xFFFCA5A5))
-                      : cardBorder,
+                      ? (isDark ? AppPalette.dDangerSoft : AppPalette.dangerLine)
+                      : Colors.transparent,
                   width: 1,
                 ),
               ),
@@ -417,7 +412,7 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                       Expanded(
                         child: Text(
                           courseName,
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: textInk),
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: textInk),
                         ),
                       ),
                       Switch(
@@ -442,13 +437,13 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                   ),
                   if (currentSectionClashes) ...[
                     const SizedBox(height: 8),
-                    const Row(
+                    Row(
                       children: [
-                        Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 16),
+                        Icon(Icons.warning_amber_rounded, color: AppPalette.danger, size: 16),
                         SizedBox(width: 4),
                         Text(
                           'Time conflict with another course!',
-                          style: TextStyle(color: Color(0xFFEF4444), fontSize: 11, fontWeight: FontWeight.bold),
+                          style: TextStyle(color: AppPalette.danger, fontSize: 11, fontWeight: FontWeight.w600),
                         ),
                       ],
                     ),
@@ -461,15 +456,14 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                         const SizedBox(width: 6),
                         Text(
                           'Section:',
-                          style: TextStyle(fontSize: 12, color: textInk, fontWeight: FontWeight.bold),
+                          style: TextStyle(fontSize: 12, color: textInk, fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                           decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF0F172A) : Colors.white,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: fieldBorder),
+                            color: isDark ? AppPalette.dBg : AppPalette.fill,
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: DropdownButtonHideUnderline(
                             child: SizedBox(
@@ -477,8 +471,8 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                               child: DropdownButton<String>(
                                 value: currentSection,
                                 isDense: true,
-                                dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                style: TextStyle(color: deptColor, fontWeight: FontWeight.bold, fontSize: 12),
+                                dropdownColor: isDark ? AppPalette.dSurface : Colors.white,
+                                style: TextStyle(fontFamily: 'Manrope', color: deptColor, fontWeight: FontWeight.w600, fontSize: 12),
                                 onChanged: (String? newSection) {
                                   if (newSection != null) {
                                     widget.onChangeCourseSection(courseName, newSection);
@@ -491,7 +485,7 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                                     value: sec,
                                     child: Text(
                                       itemClashes ? '$sec (Clash)' : sec,
-                                      style: TextStyle(color: isDark ? Colors.white : _ink),
+                                      style: TextStyle(color: isDark ? AppPalette.dText : _ink),
                                     ),
                                   );
                                 }).toList(),
@@ -512,7 +506,7 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
         // Custom cross-section choices
         Text(
           'Custom & Cross-Section Selections',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textInk),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: textInk),
         ),
         const SizedBox(height: 8),
 
@@ -523,8 +517,7 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: cardBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: cardBorder),
+                borderRadius: BorderRadius.circular(22),
               ),
               child: Center(
                 child: Text(
@@ -555,11 +548,11 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                 margin: const EdgeInsets.symmetric(vertical: 6),
                 decoration: BoxDecoration(
                   color: cardBg,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(22),
                   border: Border.all(
                     color: currentSectionClashes
-                        ? (isDark ? const Color(0xFF991B1B) : const Color(0xFFFCA5A5))
-                        : cardBorder,
+                        ? (isDark ? AppPalette.dDangerSoft : AppPalette.dangerLine)
+                        : Colors.transparent,
                     width: 1,
                   ),
                 ),
@@ -573,11 +566,11 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                         Expanded(
                           child: Text(
                             courseName,
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: textInk),
+                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: textInk),
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.delete_outline, color: Colors.red),
+                          icon: Icon(Icons.delete_outline, color: AppPalette.danger),
                           onPressed: () {
                             widget.onRemoveCourse(courseName);
                             setState(() {});
@@ -592,13 +585,13 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                     ),
                     if (currentSectionClashes) ...[
                       const SizedBox(height: 8),
-                      const Row(
+                      Row(
                         children: [
-                          Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 16),
+                          Icon(Icons.warning_amber_rounded, color: AppPalette.danger, size: 16),
                           SizedBox(width: 4),
                           Text(
                             'Time conflict with another course!',
-                            style: TextStyle(color: Color(0xFFEF4444), fontSize: 11, fontWeight: FontWeight.bold),
+                            style: TextStyle(color: AppPalette.danger, fontSize: 11, fontWeight: FontWeight.w600),
                           ),
                         ],
                       ),
@@ -611,15 +604,14 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                           const SizedBox(width: 6),
                           Text(
                             'Section:',
-                            style: TextStyle(fontSize: 12, color: textInk, fontWeight: FontWeight.bold),
+                            style: TextStyle(fontSize: 12, color: textInk, fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                             decoration: BoxDecoration(
-                              color: isDark ? const Color(0xFF0F172A) : Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: fieldBorder),
+                              color: isDark ? AppPalette.dBg : AppPalette.fill,
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             child: DropdownButtonHideUnderline(
                               child: SizedBox(
@@ -627,8 +619,8 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                                 child: DropdownButton<String>(
                                   value: currentSection,
                                   isDense: true,
-                                  dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                  style: TextStyle(color: deptColor, fontWeight: FontWeight.bold, fontSize: 12),
+                                  dropdownColor: isDark ? AppPalette.dSurface : Colors.white,
+                                  style: TextStyle(fontFamily: 'Manrope', color: deptColor, fontWeight: FontWeight.w600, fontSize: 12),
                                   onChanged: (String? newSection) {
                                     if (newSection != null) {
                                       widget.onChangeCourseSection(courseName, newSection);
@@ -641,7 +633,7 @@ class _TimetablePlannerViewState extends State<TimetablePlannerView> {
                                       value: sec,
                                       child: Text(
                                         itemClashes ? '$sec (Clash)' : sec,
-                                        style: TextStyle(color: isDark ? Colors.white : _ink),
+                                        style: TextStyle(color: isDark ? AppPalette.dText : _ink),
                                       ),
                                     );
                                   }).toList(),

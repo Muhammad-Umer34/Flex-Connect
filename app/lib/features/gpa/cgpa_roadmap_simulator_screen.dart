@@ -2,6 +2,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../models/transcript_models.dart';
 import '../../services/transcript_storage.dart';
+import 'package:app/theme/app_palette.dart';
+import 'package:app/widgets/hero_card.dart';
 
 class CgpaRoadmapSimulatorScreen extends StatefulWidget {
   final TranscriptSnapshot? snapshot;
@@ -13,7 +15,7 @@ class CgpaRoadmapSimulatorScreen extends StatefulWidget {
 }
 
 class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen> {
-  static const Color _accent = Color(0xFF2563EB); // Royal Blue
+  static Color get _accent => AppPalette.accentNow; // Royal Blue
 
   // Configuration
   int _totalDegreeSemesters = 8;
@@ -71,8 +73,6 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
       compQp = 64.0 * 3.20; // 3.20 CGPA default for demo
       completedSems = 4;
     }
-
-    final remainingSemsCount = max(0, _totalDegreeSemesters - completedSems);
 
     // Initial default required average for future semesters
     final remainingCredits = max(1.0, _totalDegreeCredits - compCredits);
@@ -175,14 +175,14 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
       builder: (context) => StatefulBuilder(
         builder: (context, setModalState) {
           return AlertDialog(
-            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            backgroundColor: isDark ? AppPalette.dSurface : Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
             title: Text(
-              'Degree Parameters',
+              'Degree settings',
               style: TextStyle(
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w600,
                 fontSize: 18,
-                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                color: isDark ? AppPalette.dText : AppPalette.ink,
               ),
             ),
             content: Column(
@@ -190,11 +190,11 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Total Degree Credit Hours:',
+                  'Total credit hours in degree',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
+                    color: isDark ? AppPalette.dText2 : AppPalette.text2,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -218,20 +218,20 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                     Text(
                       '${tempCredits.round()} CH',
                       style: TextStyle(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w600,
                         fontSize: 14,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        color: isDark ? AppPalette.dText : AppPalette.ink,
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Total Semesters in Degree:',
+                  'Total semesters in degree',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
+                    color: isDark ? AppPalette.dText2 : AppPalette.text2,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -255,9 +255,9 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                     Text(
                       '$tempSemesters Sems',
                       style: TextStyle(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w600,
                         fontSize: 14,
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        color: isDark ? AppPalette.dText : AppPalette.ink,
                       ),
                     ),
                   ],
@@ -269,7 +269,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                 onPressed: () => Navigator.pop(context),
                 child: Text(
                   'Cancel',
-                  style: TextStyle(color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                  style: TextStyle(color: isDark ? AppPalette.dMuted : AppPalette.muted),
                 ),
               ),
               FilledButton(
@@ -282,7 +282,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                   _initData();
                 },
                 style: FilledButton.styleFrom(backgroundColor: _accent),
-                child: const Text('Apply Changes'),
+                child: const Text('Apply changes'),
               ),
             ],
           );
@@ -294,11 +294,10 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final scaffoldBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
-    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final cardBorder = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
-    final inkColor = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final mutedColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final scaffoldBg = isDark ? AppPalette.dBg : AppPalette.bg;
+    final cardBg = isDark ? AppPalette.dSurface : Colors.white;
+    final inkColor = isDark ? AppPalette.dText : AppPalette.ink;
+    final mutedColor = isDark ? AppPalette.dMuted : AppPalette.muted;
 
     final reqFutureSgpa = _requiredAvgFutureSgpa;
     final isPossible = reqFutureSgpa <= 4.0;
@@ -307,23 +306,11 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
     return Scaffold(
       backgroundColor: scaffoldBg,
       appBar: AppBar(
-        backgroundColor: scaffoldBg,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: inkColor),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          'CGPA Roadmap Simulator',
-          style: TextStyle(
-            color: inkColor,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-          ),
-        ),
+        titleSpacing: 4,
+        title: const Text('Graduation CGPA planner'),
         actions: [
           IconButton(
-            tooltip: 'Degree Settings',
+            tooltip: 'Degree settings',
             icon: Icon(Icons.settings_outlined, color: inkColor),
             onPressed: _showConfigDialog,
           ),
@@ -337,14 +324,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Current Transcript Snapshot Tile
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: cardBorder),
-                    ),
+                  HeroCard(
                     child: Row(
                       children: [
                         Expanded(
@@ -352,12 +332,12 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'CURRENT TRANSCRIPT',
+                                'Current transcript',
                                 style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: mutedColor,
-                                  letterSpacing: 0.8,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: HeroCard.sub,
+                                  letterSpacing: 0,
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -367,10 +347,10 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                                 children: [
                                   Text(
                                     _currentCgpa.toStringAsFixed(2),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 32,
-                                      fontWeight: FontWeight.bold,
-                                      color: _accent,
+                                      fontWeight: FontWeight.w600,
+                                      color: HeroCard.fg,
                                     ),
                                   ),
                                   const SizedBox(width: 6),
@@ -379,7 +359,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
-                                      color: mutedColor,
+                                      color: HeroCard.sub,
                                     ),
                                   ),
                                 ],
@@ -390,19 +370,19 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                         Container(
                           height: 40,
                           width: 1,
-                          color: cardBorder,
+                          color: HeroCard.track,
                         ),
                         const SizedBox(width: 16),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'COMPLETED',
+                              'Completed',
                               style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: mutedColor,
-                                letterSpacing: 0.8,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: HeroCard.sub,
+                                letterSpacing: 0,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -410,8 +390,8 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                               '${_completedSemestersCount} / $_totalDegreeSemesters Sems',
                               style: TextStyle(
                                 fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: inkColor,
+                                fontWeight: FontWeight.w600,
+                                color: HeroCard.fg,
                               ),
                             ),
                             Text(
@@ -419,7 +399,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
-                                color: mutedColor,
+                                color: HeroCard.sub,
                               ),
                             ),
                           ],
@@ -436,15 +416,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       color: cardBg,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: cardBorder),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-                          blurRadius: 16,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                      borderRadius: BorderRadius.circular(22),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -453,10 +425,10 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Target Graduation CGPA',
+                              'Target graduation CGPA',
                               style: TextStyle(
                                 fontSize: 15,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w600,
                                 color: inkColor,
                               ),
                             ),
@@ -464,13 +436,13 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                               decoration: BoxDecoration(
                                 color: _accent.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(20),
+                                borderRadius: BorderRadius.circular(22),
                               ),
                               child: Text(
                                 _targetCgpa.toStringAsFixed(2),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 16,
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight: FontWeight.w600,
                                   color: _accent,
                                 ),
                               ),
@@ -481,7 +453,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                         SliderTheme(
                           data: SliderTheme.of(context).copyWith(
                             activeTrackColor: _accent,
-                            inactiveTrackColor: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                            inactiveTrackColor: isDark ? AppPalette.dBorder : AppPalette.border,
                             thumbColor: _accent,
                             overlayColor: _accent.withValues(alpha: 0.2),
                           ),
@@ -517,18 +489,11 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: !isPossible
-                          ? (isDark ? const Color(0xFF7F1D1D).withValues(alpha: 0.3) : const Color(0xFFFEE2E2))
+                          ? (isDark ? AppPalette.dDangerSoft.withValues(alpha: 0.3) : AppPalette.dangerSoft)
                           : (isChallenging
-                              ? (isDark ? const Color(0xFF78350F).withValues(alpha: 0.3) : const Color(0xFFFEF3C7))
-                              : (isDark ? const Color(0xFF064E3B).withValues(alpha: 0.3) : const Color(0xFFD1FAE5))),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: !isPossible
-                            ? (isDark ? const Color(0xFF991B1B) : const Color(0xFFFCA5A5))
-                            : (isChallenging
-                                ? (isDark ? const Color(0xFF92400E) : const Color(0xFFFDE68A))
-                                : (isDark ? const Color(0xFF065F46) : const Color(0xFFA7F3D0))),
-                      ),
+                              ? (isDark ? AppPalette.dWarningSoft.withValues(alpha: 0.3) : AppPalette.warningSoft)
+                              : (isDark ? AppPalette.dSuccessSoft.withValues(alpha: 0.3) : AppPalette.successSoft)),
+                      borderRadius: BorderRadius.circular(22),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -538,8 +503,8 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                               ? Icons.cancel_outlined
                               : (isChallenging ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded),
                           color: !isPossible
-                              ? const Color(0xFFEF4444)
-                              : (isChallenging ? const Color(0xFFD97706) : const Color(0xFF10B981)),
+                              ? AppPalette.danger
+                              : (isChallenging ? AppPalette.warning : AppPalette.success),
                           size: 22,
                         ),
                         const SizedBox(width: 12),
@@ -549,17 +514,17 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                             children: [
                               Text(
                                 !isPossible
-                                    ? 'MATHEMATICALLY UNATTAINABLE'
-                                    : (isChallenging ? 'HIGH EFFORT REQUIRED' : 'ON TRACK TO TARGET'),
+                                    ? 'Mathematically unattainable'
+                                    : (isChallenging ? 'High effort required' : 'On track to target'),
                                 style: TextStyle(
                                   fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.6,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0,
                                   color: !isPossible
-                                      ? (isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B))
+                                      ? (isDark ? AppPalette.dDanger : AppPalette.dangerDeep)
                                       : (isChallenging
-                                          ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E))
-                                          : (isDark ? const Color(0xFF34D399) : const Color(0xFF065F46))),
+                                          ? (isDark ? AppPalette.dWarning : AppPalette.warningDeep)
+                                          : (isDark ? AppPalette.dSuccess : AppPalette.successDeep)),
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -571,7 +536,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                                   fontSize: 13,
                                   height: 1.35,
                                   fontWeight: FontWeight.w500,
-                                  color: isDark ? Colors.white : const Color(0xFF1E293B),
+                                  color: isDark ? AppPalette.dText : AppPalette.ink,
                                 ),
                               ),
                             ],
@@ -591,10 +556,10 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Future Semesters Roadmap',
+                            'Remaining semesters',
                             style: TextStyle(
                               fontSize: 16,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w600,
                               color: inkColor,
                             ),
                           ),
@@ -608,14 +573,13 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
                           color: cardBg,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: cardBorder),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           'Projected: ${_projectedFinalCgpa.toStringAsFixed(2)}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w600,
                             color: _accent,
                           ),
                         ),
@@ -632,11 +596,10 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
                         color: cardBg,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: cardBorder),
+                        borderRadius: BorderRadius.circular(22),
                       ),
                       child: Text(
-                        '🎉 You have completed all semesters of your degree!',
+                        'You have completed every semester of your degree.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: mutedColor, fontSize: 13),
                       ),
@@ -652,8 +615,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           decoration: BoxDecoration(
                             color: cardBg,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: cardBorder),
+                            borderRadius: BorderRadius.circular(22),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -665,15 +627,15 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                                     'Semester $semNum Expected SGPA',
                                     style: TextStyle(
                                       fontSize: 13,
-                                      fontWeight: FontWeight.bold,
+                                      fontWeight: FontWeight.w600,
                                       color: inkColor,
                                     ),
                                   ),
                                   Text(
                                     sgpa.toStringAsFixed(2),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 14,
-                                      fontWeight: FontWeight.bold,
+                                      fontWeight: FontWeight.w600,
                                       color: _accent,
                                     ),
                                   ),
@@ -682,7 +644,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                               SliderTheme(
                                 data: SliderTheme.of(context).copyWith(
                                   activeTrackColor: _accent,
-                                  inactiveTrackColor: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                                  inactiveTrackColor: isDark ? AppPalette.dBorder : AppPalette.border,
                                   thumbColor: _accent,
                                   trackHeight: 3,
                                 ),

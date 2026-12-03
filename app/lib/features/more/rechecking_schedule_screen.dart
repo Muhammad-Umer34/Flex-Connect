@@ -10,6 +10,8 @@ import '../../services/pdf_schedule_parser.dart';
 import '../../services/transcript_storage.dart';
 import '../../widgets/custom_toast.dart';
 import '../../utils/calendar_utils.dart';
+import 'package:app/theme/app_palette.dart';
+import 'package:app/widgets/hero_card.dart';
 
 class RecheckingScheduleScreen extends StatefulWidget {
   const RecheckingScheduleScreen({super.key});
@@ -30,9 +32,9 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
   String? _error;
   String _activeFilter = 'All'; // 'All', 'Theory', 'Lab'
 
-  static const Color _accent = Color(0xFF2563EB); // Royal Blue
-  static const Color _ink = Color(0xFF0F172A); // Dark Slate
-  static const Color _muted = Color(0xFF6B7280); // Cool Gray
+  static Color get _accent => AppPalette.accentNow; // Royal Blue
+  static Color get _ink => AppPalette.isDarkNow ? AppPalette.dText : AppPalette.ink; // Dark Slate
+  static Color get _muted => AppPalette.isDarkNow ? AppPalette.dMuted : AppPalette.muted; // Cool Gray
 
   Future<void> _pickFile(bool isLab) async {
     try {
@@ -278,145 +280,86 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
     });
   }
 
+  static bool _isLabEvent(TimetableDayEvent e) =>
+      e.course.toLowerCase().contains('lab') || e.room.toLowerCase().contains('lab');
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
+    final t = _Tones.of(context);
     final list = _events ?? [];
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-      body: SafeArea(
-        bottom: false,
-        child: Stack(
-          children: [
-            _isLoading
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const CircularProgressIndicator(color: _accent),
-                        const SizedBox(height: 20),
-                        Text(
-                          'Matching schedule with transcript...',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                            color: isDark ? Colors.white : _ink,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'This will only take a moment.',
-                          style: TextStyle(color: isDark ? Colors.grey[400] : _muted),
-                        ),
-                      ],
-                    ),
-                  )
-                : SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildHeader(context, isDark),
-                        const SizedBox(height: 40),
-                        _buildTitle(isDark),
-                        const SizedBox(height: 32),
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 350),
-                          child: _events == null
-                              ? _buildUploadView(isDark)
-                              : _buildTimelineView(isDark),
-                        ),
-                      ],
-                    ),
+      appBar: AppBar(
+        titleSpacing: 4,
+        title: Text('Rechecking', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: t.ink)),
+        actions: [
+          if (_events != null)
+            IconButton(
+              tooltip: 'Use different PDFs',
+              icon: Icon(Icons.upload_file_rounded, color: t.ink),
+              onPressed: _confirmReset,
+            ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: Stack(
+        children: [
+          _isLoading
+              ? Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      CircularProgressIndicator(color: t.accent),
+                      const SizedBox(height: 16),
+                      Text('Finding your slots…', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
+                      const SizedBox(height: 4),
+                      Text('Matching the PDFs with your courses.', style: TextStyle(fontSize: 13, color: t.muted)),
+                    ],
                   ),
-            if (_events != null && _events!.isNotEmpty)
-              Positioned(
-                left: -9999,
-                top: -9999,
-                child: RepaintBoundary(
-                  key: _tableBoundaryKey,
-                  child: _buildExportTableWidget(isDark, list),
+                )
+              : ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                  children: [
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      child: _events == null ? _buildUploadView(t) : _buildTimelineView(t),
+                    ),
+                  ],
                 ),
+          if (_events != null && _events!.isNotEmpty)
+            Positioned(
+              left: -9999,
+              top: -9999,
+              child: RepaintBoundary(
+                key: _tableBoundaryKey,
+                child: _buildExportTableWidget(Theme.of(context).brightness == Brightness.dark, list),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
 
-  Widget _buildHeader(BuildContext context, bool isDark) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                width: 1,
-              ),
-            ),
-            child: Icon(
-              Icons.arrow_back_rounded,
-              color: isDark ? Colors.white : _ink,
-              size: 16,
-            ),
+  void _confirmReset() {
+    final t = _Tones.of(context);
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Use different PDFs?'),
+        content: Text('Your current rechecking list will be cleared so you can upload new files.', style: TextStyle(color: t.muted)),
+        actions: [
+          TextButton(child: const Text('Cancel'), onPressed: () => Navigator.pop(context)),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: t.danger),
+            onPressed: () {
+              Navigator.pop(context);
+              _resetScreen();
+            },
+            child: const Text('Clear and upload'),
           ),
-        ),
-        if (_events != null)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                icon: Icon(Icons.calendar_today_rounded, color: isDark ? Colors.grey[400] : _muted),
-                tooltip: 'Export to Google Calendar',
-                onPressed: _exportToCalendar,
-              ),
-              IconButton(
-                icon: Icon(Icons.refresh, color: isDark ? Colors.grey[400] : _muted),
-                tooltip: 'Upload New PDFs',
-                onPressed: () {
-                  showDialog(
-                    context: context,
-                    builder: (context) => AlertDialog(
-                      backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                      title: Text(
-                        'Reset Extractor',
-                        style: TextStyle(color: isDark ? Colors.white : _ink),
-                      ),
-                      content: Text(
-                        'Are you sure you want to reset and upload different schedules?',
-                        style: TextStyle(color: isDark ? Colors.grey[300] : _muted),
-                      ),
-                      actions: [
-                        TextButton(
-                          child: const Text('Cancel'),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                        TextButton(
-                          style: TextButton.styleFrom(foregroundColor: Colors.red),
-                          onPressed: () {
-                            Navigator.pop(context);
-                            _resetScreen();
-                          },
-                          child: const Text('Reset'),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -427,754 +370,392 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
     await CalendarUtils.exportAndShare(context, icsContent, 'rechecking_schedule.ics');
   }
 
-  Widget _buildTitle(bool isDark) {
-    final isTimeline = _events != null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          isTimeline ? 'Rechecking Slots' : 'Rechecking Extractor',
-          style: TextStyle(
-            color: isDark ? Colors.white : _ink,
-            fontSize: 34,
-            fontWeight: FontWeight.w400,
-            letterSpacing: -0.5,
+  Widget _filePicker(_Tones t, {required String label, required String? fileName, required bool isLab}) {
+    final picked = fileName != null;
+    return Material(
+      color: t.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: picked ? BorderSide(color: t.accent, width: 1.5) : BorderSide.none),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: picked ? null : () => _pickFile(isLab),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+          child: Row(
+            children: [
+              Icon(picked ? Icons.picture_as_pdf_outlined : Icons.upload_file_rounded, size: 22, color: picked ? t.accent : t.muted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: t.ink)),
+                    Text(
+                      picked ? fileName : 'Tap to choose a PDF',
+                      style: TextStyle(fontSize: 12, color: picked ? t.accent : t.muted),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              if (picked)
+                IconButton(
+                  tooltip: 'Remove $label',
+                  icon: Icon(Icons.close_rounded, size: 20, color: t.muted),
+                  onPressed: () => _clearFile(isLab),
+                ),
+            ],
           ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          isTimeline
-              ? 'MATCHED CHRONOLOGICAL TIMELINE'
-              : 'EXTRACT INDIVIDUAL SCHEDULES FROM PDF',
-          style: const TextStyle(
-            color: Color(0xFFB45309),
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.5,
-          ),
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _buildUploadView(bool isDark) {
-    final isEnabled = _coursePdfBytes != null || _labPdfBytes != null;
-
+  Widget _buildUploadView(_Tones t) {
+    final hasAny = _coursePdfBytes != null || _labPdfBytes != null;
     return Column(
       key: const ValueKey('upload_view'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Course Card
-        _buildUploadCard(
-          isDark: isDark,
-          title: 'Course Rechecking PDF',
-          subtitle: 'Upload the theory rechecking schedule document.',
-          fileName: _coursePdfName,
-          onTap: () => _pickFile(false),
-          onClear: () => _clearFile(false),
-          icon: Icons.menu_book_rounded,
-          accentColor: const Color(0xFF4F46E5),
-          bgColor: const Color(0xFFEEF2FF),
+        const SizedBox(height: 12),
+        Text(
+          'Find your rechecking slots',
+          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.15, color: t.ink),
         ),
-        const SizedBox(height: 16),
-
-        // Lab Card
-        _buildUploadCard(
-          isDark: isDark,
-          title: 'Lab Rechecking PDF',
-          subtitle: 'Upload the laboratory rechecking schedule document.',
-          fileName: _labPdfName,
-          onTap: () => _pickFile(true),
-          onClear: () => _clearFile(true),
-          icon: Icons.biotech_rounded,
-          accentColor: const Color(0xFF0D9488),
-          bgColor: const Color(0xFFF0FDFA),
+        const SizedBox(height: 6),
+        Text(
+          'Upload the rechecking PDFs the university shares. Flex Connect picks out the slots for your courses.',
+          style: TextStyle(fontSize: 14, color: t.muted, height: 1.5),
         ),
         const SizedBox(height: 24),
-
-        if (_error != null) ...[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFEF2F2),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFFCA5A5), width: 1),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.error_outline_rounded, color: Color(0xFFEF4444)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _error!,
-                    style: const TextStyle(
-                      color: Color(0xFFB91C1C),
-                      fontWeight: FontWeight.w500,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-        ],
-
-        // Instructions note
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        _Step(
+          number: 1,
+          title: 'Choose one or both PDFs',
+          tones: t,
+          child: Column(
             children: [
-              Icon(
-                Icons.info_outline_rounded,
-                color: isDark ? Colors.grey[400] : _muted,
-                size: 20,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'The extractor matches course codes/names from the latest semester of your synced transcript with entries inside the uploaded PDFs. Please make sure your transcript was imported correctly.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: isDark ? Colors.grey[300] : const Color(0xFF475569),
-                    height: 1.4,
-                  ),
-                ),
-              ),
+              _filePicker(t, label: 'Theory courses', fileName: _coursePdfName, isLab: false),
+              const SizedBox(height: 8),
+              _filePicker(t, label: 'Labs', fileName: _labPdfName, isLab: true),
             ],
           ),
         ),
-        const SizedBox(height: 36),
-
-        // Action button
-        SizedBox(
-          width: double.infinity,
-          height: 54,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _accent,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              disabledBackgroundColor: isDark
-                  ? const Color(0xFF1E293B)
-                  : const Color(0xFFE2E8F0),
-              disabledForegroundColor: isDark
-                  ? Colors.white.withValues(alpha: 0.2)
-                  : Colors.grey[400],
-            ),
-            onPressed: isEnabled ? _generateSchedule : null,
-            child: const Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.analytics_rounded, size: 20),
-                SizedBox(width: 10),
-                Text(
-                  'Extract Rechecking Schedule',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: -0.3,
-                  ),
+        const SizedBox(height: 20),
+        _Step(
+          number: 2,
+          title: 'Match them with your courses',
+          tones: t,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Uses the courses from your latest synced semester.', style: TextStyle(fontSize: 13, color: t.muted)),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: t.dangerSoft, borderRadius: BorderRadius.circular(14)),
+                  child: Text(_error!, style: TextStyle(fontSize: 13, color: t.danger, height: 1.4)),
                 ),
               ],
-            ),
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: hasAny ? _generateSchedule : () => _pickFile(false),
+                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                child: Text(hasAny ? 'Find my slots' : 'Choose a PDF first'),
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _buildUploadCard({
-    required bool isDark,
-    required String title,
-    required String subtitle,
-    required String? fileName,
-    required VoidCallback onTap,
-    required VoidCallback onClear,
-    required IconData icon,
-    required Color accentColor,
-    required Color bgColor,
-  }) {
-    final isPicked = fileName != null;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isPicked
-              ? accentColor.withValues(alpha: 0.5)
-              : (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0)),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: isPicked ? null : onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                // Icon block
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF0F172A) : bgColor,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.05)
-                          : bgColor.withValues(alpha: 0.5),
-                      width: 1,
-                    ),
-                  ),
-                  child: Icon(
-                    icon,
-                    color: isDark ? Colors.white : accentColor,
-                    size: 26,
-                  ),
-                ),
-                const SizedBox(width: 16),
-
-                // Text details
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          color: isDark ? Colors.white : _ink,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        isPicked ? fileName : subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: isPicked
-                              ? accentColor
-                              : (isDark ? Colors.grey[400] : _muted),
-                          fontSize: 12,
-                          fontWeight: isPicked ? FontWeight.w600 : FontWeight.normal,
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-
-                // Button state action
-                if (isPicked)
-                  IconButton(
-                    icon: const Icon(Icons.cancel_rounded, color: Colors.redAccent),
-                    onPressed: onClear,
-                  )
-                else
-                  Icon(
-                    Icons.cloud_upload_outlined,
-                    color: isDark ? Colors.grey[600] : Colors.grey[400],
-                    size: 22,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTimelineView(bool isDark) {
-    final list = _events ?? [];
-
-    // Filter items based on active tab
-    final filteredList = list.where((event) {
-      final isLab = event.course.toLowerCase().contains('lab') ||
-          event.course.toLowerCase().contains('laboratory') ||
-          event.room.toLowerCase().contains('lab');
-      if (_activeFilter == 'Theory') return !isLab;
-      if (_activeFilter == 'Lab') return isLab;
+  Widget _buildTimelineView(_Tones t) {
+    final all = _events ?? [];
+    final filtered = all.where((e) {
+      if (_activeFilter == 'Theory') return !_isLabEvent(e);
+      if (_activeFilter == 'Lab') return _isLabEvent(e);
       return true;
     }).toList();
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final unknown = DateTime(2099, 12, 31);
+    final dates = [for (final e in all) _parseDateString(e.day.split('|').first)];
+    final known = dates.where((d) => d != unknown).toList()..sort();
+    TimetableDayEvent? next;
+    DateTime? nextDate;
+    for (var i = 0; i < all.length; i++) {
+      if (dates[i] != unknown && !dates[i].isBefore(today)) {
+        next = all[i];
+        nextDate = dates[i];
+        break; // events are already sorted by date
+      }
+    }
+    final doneCount = known.where((d) => d.isBefore(today)).length;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    String short(DateTime d) => '${d.day} ${months[d.month - 1]}';
 
     return Column(
       key: const ValueKey('timeline_view'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Tabs selector & Download button
-        Row(
-          children: [
-            Expanded(child: _buildTabsFilter(isDark)),
-            if (filteredList.isNotEmpty) ...[
-              const SizedBox(width: 12),
-              Ink(
-                height: 44,
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-                    width: 1,
-                  ),
+        const SizedBox(height: 8),
+        _buildNextSlot(t, next, nextDate, today, all.isEmpty),
+        if (known.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            '${all.length} ${all.length == 1 ? 'slot' : 'slots'}, ${short(known.first)} to ${short(known.last)}'
+            '${doneCount > 0 ? '   $doneCount done' : ''}',
+            style: TextStyle(fontSize: 13, color: t.muted),
+          ),
+        ],
+        if (all.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _exportToCalendar,
+                  icon: const Icon(Icons.event_available_outlined, size: 18),
+                  label: const Text('Add to calendar'),
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12), textStyle: const TextStyle(fontFamily: 'Manrope', fontSize: 13, fontWeight: FontWeight.w500)),
                 ),
-                child: InkWell(
-                  onTap: _exportTableToGallery,
-                  borderRadius: BorderRadius.circular(10),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.download_rounded,
-                          size: 18,
-                          color: isDark ? Colors.white : _ink,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Download Table',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.white : _ink,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _exportTableToGallery,
+                  icon: const Icon(Icons.image_outlined, size: 18),
+                  label: const Text('Save as image'),
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12), textStyle: const TextStyle(fontFamily: 'Manrope', fontSize: 13, fontWeight: FontWeight.w500)),
                 ),
               ),
             ],
-          ],
-        ),
-        const SizedBox(height: 24),
-
-        if (filteredList.isEmpty) ...[
-          _buildEmptyTimelineState(isDark),
-        ] else ...[
-          ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: filteredList.length,
-            itemBuilder: (context, index) {
-              return _buildTimelineCard(context, filteredList[index], isDark);
-            },
           ),
         ],
+        const SizedBox(height: 28),
+        Row(
+          children: [
+            Expanded(
+              child: Text('All slots', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.4, color: t.ink)),
+            ),
+            _buildTabsFilter(t),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (filtered.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+            decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(22)),
+            child: Column(
+              children: [
+                Icon(Icons.event_busy_outlined, size: 32, color: t.muted),
+                const SizedBox(height: 10),
+                Text(
+                  all.isEmpty ? 'None of your courses are in these PDFs' : 'No ${_activeFilter.toLowerCase()} slots',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  all.isEmpty ? 'Check that you uploaded the right files.' : 'Switch the filter to see the others.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: t.muted),
+                ),
+              ],
+            ),
+          )
+        else
+          Container(
+            decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(22)),
+            child: Column(
+              children: [
+                for (var i = 0; i < filtered.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: t.border, indent: 76),
+                  _buildSlotRow(t, filtered[i], today),
+                ],
+              ],
+            ),
+          ),
       ],
     );
   }
 
-  Widget _buildTabsFilter(bool isDark) {
-    final tabs = ['All', 'Theory', 'Lab'];
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: tabs.map((tab) {
-          final isSelected = _activeFilter == tab;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => setState(() => _activeFilter = tab),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? (isDark ? const Color(0xFF0F172A) : Colors.white)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.04),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
-                          )
-                        ]
-                      : null,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  tab,
-                  style: TextStyle(
-                    color: isSelected
-                        ? (isDark ? Colors.white : _ink)
-                        : (isDark ? Colors.grey[400] : _muted),
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  Widget _buildEmptyTimelineState(bool isDark) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
-        ),
-      ),
-      child: Column(
-        children: [
-          Icon(
-            Icons.calendar_today_rounded,
-            size: 64,
-            color: isDark ? Colors.grey[600] : Colors.grey[300],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'No Rechecking Schedule Matches',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: isDark ? Colors.white : _ink,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'No matching courses were found for the $_activeFilter filter.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              color: isDark ? Colors.grey[400] : _muted,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTimelineCard(BuildContext context, TimetableDayEvent event, bool isDark) {
-    final isLab = event.course.toLowerCase().contains('lab') ||
-        event.course.toLowerCase().contains('laboratory') ||
-        event.room.toLowerCase().contains('lab');
-
-    final dayParts = event.day.split('|');
-    final showingDate = dayParts[0];
-    final examDate = dayParts.length > 1 ? dayParts[1] : null;
-
-    final monthAbbr = _getMonthAbbr(showingDate);
-    final dayNum = _getDayNum(showingDate);
-    final year = _getYear(showingDate);
-    final dayName = _getDayName(showingDate);
-
-    final accentColor = isLab ? const Color(0xFF0D9488) : const Color(0xFF4F46E5);
-    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFE2E8F0),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildNextSlot(_Tones t, TimetableDayEvent? next, DateTime? date, DateTime today, bool none) {
+    if (next == null || date == null) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(22)),
+        child: Row(
           children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Left side: Date Badge
-                  Container(
-                    width: 60,
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.03)
-                            : const Color(0xFFE2E8F0),
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          monthAbbr,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: accentColor,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          dayNum,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: isDark ? Colors.white : _ink,
-                          ),
-                        ),
-                        if (year.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            year,
-                            style: TextStyle(
-                              fontSize: 9,
-                              color: isDark ? Colors.grey[500] : _muted,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-
-                  // Right side: Event Details
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Course type badge and code
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: isLab
-                                    ? const Color(0xFF0D9488).withValues(alpha: 0.1)
-                                    : const Color(0xFF4F46E5).withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                isLab ? 'LAB' : 'THEORY',
-                                style: TextStyle(
-                                  fontSize: 8.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: isLab
-                                      ? const Color(0xFF0D9488)
-                                      : const Color(0xFF4F46E5),
-                                ),
-                              ),
-                            ),
-                            Text(
-                              dayName,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: isDark ? Colors.grey[400] : _muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-
-                        // Course Title
-                        Text(
-                          event.course,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white : _ink,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-
-                        // Section and Teacher info
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.groups_rounded,
-                              size: 14,
-                              color: isDark ? Colors.grey[500] : _muted,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Section: ${event.originalSection.isNotEmpty ? event.originalSection : event.section}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: isDark ? Colors.grey[300] : const Color(0xFF475569),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.person_rounded,
-                              size: 14,
-                              color: isDark ? Colors.grey[500] : _muted,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              event.teacher,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: isDark ? Colors.grey[300] : const Color(0xFF475569),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        const Divider(height: 1, thickness: 0.5),
-                        const SizedBox(height: 8),
-
-                        // Venue and Time Details
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.access_time_rounded,
-                                    size: 13,
-                                    color: accentColor,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    event.time,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: isDark ? Colors.white : _ink,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.place_rounded,
-                                  size: 13,
-                                  color: Colors.redAccent,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  event.room,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: isDark ? Colors.white : _ink,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+            Icon(none ? Icons.event_busy_outlined : Icons.check_circle_outline_rounded, size: 22, color: t.muted),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                none ? 'No rechecking slots found for your courses' : 'All your rechecking slots are done',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink),
               ),
             ),
-            if (examDate != null)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? Colors.blue.withValues(alpha: 0.15)
-                      : const Color(0xFFEFF6FF),
-                  border: Border(
-                    top: BorderSide(
-                      color: isDark
-                          ? Colors.blue.withValues(alpha: 0.3)
-                          : const Color(0xFFBFDBFE),
-                      width: 0.5,
-                    ),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.event_note_rounded,
-                      size: 14,
-                      color: Color(0xFF2563EB),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: RichText(
-                        text: TextSpan(
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1E40AF),
-                          ),
-                          children: [
-                            const TextSpan(
-                              text: 'Original Exam Date: ',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            TextSpan(text: examDate),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
           ],
         ),
+      );
+    }
+
+    final days = date.difference(today).inDays;
+    final when = days == 0 ? 'Rechecking today' : (days == 1 ? 'Next rechecking tomorrow' : 'Next rechecking in $days days');
+    const fg = HeroCard.fg;
+    final showing = next.day.split('|').first.trim();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(color: HeroCard.fill(Theme.of(context).brightness == Brightness.dark), borderRadius: BorderRadius.circular(26)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(when, style: TextStyle(fontSize: 13, color: fg.withValues(alpha: 0.72))),
+          const SizedBox(height: 6),
+          Text(next.course, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.5, height: 1.2, color: fg)),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 24,
+            runSpacing: 8,
+            children: [
+              for (final (label, value) in [
+                ('Date', '${_getDayName(showing)}, ${int.tryParse(_getDayNum(showing)) ?? _getDayNum(showing)} ${_capitalized(_getMonthAbbr(showing))}'),
+                ('Time', next.time),
+                if (next.room.isNotEmpty) ('Venue', next.room),
+                if (next.teacher.isNotEmpty) ('Teacher', next.teacher),
+              ])
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.72))),
+                    const SizedBox(height: 2),
+                    Text(value, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: fg)),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _capitalized(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1).toLowerCase();
+
+  Widget _buildTabsFilter(_Tones t) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(999)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final tab in const ['All', 'Theory', 'Lab'])
+            Semantics(
+              selected: _activeFilter == tab,
+              button: true,
+              child: InkWell(
+                onTap: () => setState(() => _activeFilter = tab),
+                borderRadius: BorderRadius.circular(999),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: _activeFilter == tab ? t.accent : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    tab,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: _activeFilter == tab ? t.onAccent : t.muted),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSlotRow(_Tones t, TimetableDayEvent event, DateTime today) {
+    final parts = event.day.split('|');
+    final showing = parts.first.trim();
+    final examDate = parts.length > 1 ? parts[1].trim() : null;
+    final date = _parseDateString(showing);
+    final isPast = date != DateTime(2099, 12, 31) && date.isBefore(today);
+    final ink = isPast ? t.muted : t.ink;
+    final section = event.originalSection.isNotEmpty ? event.originalSection : event.section;
+    final details = [
+      _getDayName(showing),
+      event.time,
+      if (event.room.isNotEmpty) event.room,
+    ].join('   ');
+    final people = [
+      if (section.isNotEmpty) 'Section $section',
+      if (event.teacher.isNotEmpty) event.teacher,
+    ].join('   ');
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 44,
+            child: Column(
+              children: [
+                Text(
+                  '${int.tryParse(_getDayNum(showing)) ?? _getDayNum(showing)}',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.6, height: 1.1, color: ink),
+                ),
+                Text(_capitalized(_getMonthAbbr(showing)), style: TextStyle(fontSize: 12, color: t.muted)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(event.course, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25, color: ink)),
+                    if (_isLabEvent(event))
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(color: t.accentSoft, borderRadius: BorderRadius.circular(999)),
+                        child: Text('Lab', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: t.accent)),
+                      ),
+                    if (isPast) Text('Done', style: TextStyle(fontSize: 12, color: t.muted)),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(details, style: TextStyle(fontSize: 12, color: t.muted)),
+                if (people.isNotEmpty) Text(people, style: TextStyle(fontSize: 12, color: t.muted)),
+                if (examDate != null && examDate.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text('Exam was on $examDate', style: TextStyle(fontSize: 12, color: t.faint)),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildExportTableWidget(bool isDark, List<TimetableDayEvent> events) {
-    final bgColor = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
-    final cardColor = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final headerBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
-    final textColor = isDark ? Colors.white : _ink;
-    final subtitleColor = isDark ? Colors.grey[400] : _muted;
-    final borderColor = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
+    final bgColor = isDark ? AppPalette.dBg : AppPalette.bg;
+    final cardColor = isDark ? AppPalette.dSurface : Colors.white;
+    final headerBg = isDark ? AppPalette.dSurface : AppPalette.fill;
+    final textColor = isDark ? AppPalette.dText : _ink;
+    final subtitleColor = isDark ? AppPalette.dFaint : _muted;
+    final borderColor = isDark ? AppPalette.dBorder : AppPalette.border;
 
     return Container(
       width: 1000,
@@ -1199,18 +780,18 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                     style: TextStyle(
                       color: textColor,
                       fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'EXAM RECHECKING SCHEDULE',
-                    style: const TextStyle(
-                      color: Color(0xFFB45309), // Amber-orange highlight
+                    'Exam rechecking schedule',
+                    style: TextStyle(
+                      color: AppPalette.warningDeep, // Amber-orange highlight
                       fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 2.0,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0,
                     ),
                   ),
                 ],
@@ -1222,7 +803,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                     'Generated on',
                     style: TextStyle(
                       color: subtitleColor,
-                      fontSize: 10,
+                      fontSize: 11,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -1232,7 +813,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                     style: TextStyle(
                       color: textColor,
                       fontSize: 12,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
@@ -1245,11 +826,10 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
           Container(
             decoration: BoxDecoration(
               color: cardColor,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: borderColor, width: 1.5),
+              borderRadius: BorderRadius.circular(22),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(22),
               child: Table(
                 columnWidths: const {
                   0: FlexColumnWidth(1.6), // Date
@@ -1266,11 +846,11 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                       color: headerBg,
                     ),
                     children: [
-                      _buildTableHeaderCell('DATE', isDark),
-                      _buildTableHeaderCell('TIME', isDark),
-                      _buildTableHeaderCell('COURSE / DETAILS', isDark),
-                      _buildTableHeaderCell('VENUE', isDark),
-                      _buildTableHeaderCell('ORIGINAL EXAM', isDark),
+                      _buildTableHeaderCell('Date', isDark),
+                      _buildTableHeaderCell('Time', isDark),
+                      _buildTableHeaderCell('Course / details', isDark),
+                      _buildTableHeaderCell('Venue', isDark),
+                      _buildTableHeaderCell('Original exam', isDark),
                     ],
                   ),
                   // Table Body Rows
@@ -1280,7 +860,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                     final isEven = index % 2 == 0;
                     final rowBg = isEven 
                         ? Colors.transparent 
-                        : (isDark ? Colors.white.withValues(alpha: 0.02) : const Color(0xFFF8FAFC));
+                        : (isDark ? AppPalette.dSurface : AppPalette.bg);
 
                     return TableRow(
                       decoration: BoxDecoration(
@@ -1304,7 +884,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                                 style: TextStyle(
                                   color: textColor,
                                   fontSize: 14,
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -1344,7 +924,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                                       style: TextStyle(
                                         color: textColor,
                                         fontSize: 14,
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ),
@@ -1369,15 +949,15 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFEF4444).withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(6),
+                              color: AppPalette.danger.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
                               event.room,
-                              style: const TextStyle(
-                                color: Color(0xFFEF4444),
+                              style: TextStyle(
+                                color: AppPalette.danger,
                                 fontSize: 12,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w600,
                               ),
                               textAlign: TextAlign.center,
                             ),
@@ -1389,7 +969,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                           child: Text(
                             event.day.split('|').length > 1 ? event.day.split('|')[1].trim() : 'N/A',
                             style: TextStyle(
-                              color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1E40AF),
+                              color: isDark ? AppPalette.dAccent : AppPalette.accentDeep,
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
                             ),
@@ -1426,10 +1006,10 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
       child: Text(
         text,
         style: TextStyle(
-          color: isDark ? Colors.grey[350] : const Color(0xFF475569),
+          color: isDark ? AppPalette.dFaint : AppPalette.text2,
           fontSize: 11,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 1.0,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0,
         ),
       ),
     );
@@ -1440,7 +1020,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
         courseName.toLowerCase().contains('laboratory') ||
         roomName.toLowerCase().contains('lab');
 
-    final color = isLab ? const Color(0xFF0D9488) : const Color(0xFF4F46E5);
+    final color = isLab ? AppPalette.success : AppPalette.accentNow;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1449,10 +1029,10 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
-        isLab ? 'LAB' : 'THEORY',
+        isLab ? 'Lab' : 'Theory',
         style: TextStyle(
-          fontSize: 8.5,
-          fontWeight: FontWeight.bold,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
           color: color,
         ),
       ),
@@ -1476,7 +1056,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
       showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (context) => const Center(
+        builder: (context) => Center(
           child: Card(
             child: Padding(
               padding: EdgeInsets.all(20),
@@ -1518,7 +1098,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
       await Gal.putImageBytes(pngBytes);
 
       if (mounted) {
-        CustomToast.showSuccess(context, 'Rechecking schedule table saved to your gallery! 📸');
+        CustomToast.showSuccess(context, 'Schedule saved to your gallery');
       }
     } catch (e) {
       debugPrint("Export table to gallery error: $e");
@@ -1526,5 +1106,60 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
         CustomToast.showError(context, 'Failed to save to gallery: $e');
       }
     }
+  }
+}
+
+/// Resolved colors for the active theme.
+class _Tones {
+  _Tones(bool d)
+      : ink = d ? AppPalette.dText : AppPalette.ink,
+        muted = d ? AppPalette.dMuted : AppPalette.muted,
+        faint = d ? AppPalette.dFaint : AppPalette.faint,
+        surface = d ? AppPalette.dSurface : AppPalette.surface,
+        fill = d ? AppPalette.dBg : AppPalette.fill,
+        border = d ? AppPalette.dBorder : AppPalette.border,
+        accent = AppPalette.accent(d),
+        accentSoft = d ? AppPalette.dAccentSoft : AppPalette.accentSoft,
+        onAccent = AppPalette.onAccent(d),
+        danger = d ? AppPalette.dDanger : AppPalette.danger,
+        dangerSoft = d ? AppPalette.dDangerSoft : AppPalette.dangerSoft;
+
+  factory _Tones.of(BuildContext context) => _Tones(Theme.of(context).brightness == Brightness.dark);
+
+  final Color ink, muted, faint, surface, fill, border, accent, accentSoft, onAccent, danger, dangerSoft;
+}
+
+/// A numbered step in the upload flow (the steps really are a sequence).
+class _Step extends StatelessWidget {
+  const _Step({required this.number, required this.title, required this.child, required this.tones});
+
+  final int number;
+  final String title;
+  final Widget child;
+  final _Tones tones;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tones;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: t.surface),
+              child: Text('$number', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: t.ink)),
+            ),
+            const SizedBox(width: 10),
+            Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        child,
+      ],
+    );
   }
 }

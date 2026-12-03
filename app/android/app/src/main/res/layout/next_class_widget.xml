@@ -31,7 +31,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="FLEX CONNECT"
-                android:textColor="#3B82F6"
+                android:textColor="#8FA8F0"
                 android:textSize="10sp"
                 android:textStyle="bold" />
 
@@ -45,7 +45,7 @@
                 android:paddingTop="3dp"
                 android:paddingBottom="3dp"
                 android:text="DAY OFF"
-                android:textColor="#93C5FD"
+                android:textColor="#8FA8F0"
                 android:textSize="9sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -65,7 +65,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="No schedule recorded for today."
-            android:textColor="#94A3B8"
+            android:textColor="#8C99B0"
             android:textSize="11sp"
             android:gravity="center" />
     </LinearLayout>
@@ -91,7 +91,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="TODAY'S SCHEDULE"
-                android:textColor="#60A5FA"
+                android:textColor="#8FA8F0"
                 android:textSize="10sp"
                 android:textStyle="bold" />
 
@@ -105,7 +105,7 @@
                 android:paddingTop="3dp"
                 android:paddingBottom="3dp"
                 android:text="IN PROGRESS"
-                android:textColor="#6EE7B7"
+                android:textColor="#8CC5A6"
                 android:textSize="9sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -148,7 +148,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="10:00 - 11:30"
-                    android:textColor="#94A3B8"
+                    android:textColor="#C2FFFFFF"
                     android:textSize="11.5sp" />
 
                 <TextView
@@ -161,7 +161,7 @@
                     android:paddingTop="2dp"
                     android:paddingBottom="2dp"
                     android:text="CS-01"
-                    android:textColor="#F1F5F9"
+                    android:textColor="#EEF2F8"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -186,7 +186,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="85.2% • 2 bunks available"
-                    android:textColor="#6EE7B7"
+                    android:textColor="#8CC5A6"
                     android:textSize="10sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -206,7 +206,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="NEXT:"
-                android:textColor="#64748B"
+                android:textColor="#5E6B84"
                 android:textSize="9.5sp"
                 android:textStyle="bold"
                 android:layout_marginRight="6dp"
@@ -218,7 +218,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Course • Time • Room"
-                android:textColor="#94A3B8"
+                android:textColor="#8C99B0"
                 android:textSize="10.5sp"
                 android:ellipsize="end"
                 android:maxLines="1" />
@@ -237,14 +237,14 @@
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="#1E293B"
+                android:background="#1E2A47"
                 android:layout_marginBottom="8dp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="SCHEDULE"
-                android:textColor="#64748B"
+                android:textColor="#5E6B84"
                 android:textSize="9sp"
                 android:textStyle="bold"
                 android:layout_marginBottom="6dp" />
@@ -268,7 +268,7 @@
                     android:layout_width="74dp"
                     android:layout_height="wrap_content"
                     android:text="08:30-10:00"
-                    android:textColor="#38BDF8"
+                    android:textColor="#8FA8F0"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
                 <TextView
@@ -277,7 +277,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Course 1"
-                    android:textColor="#F8FAFC"
+                    android:textColor="#EEF2F8"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:ellipsize="end"
@@ -291,7 +291,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="CS-01"
-                    android:textColor="#94A3B8"
+                    android:textColor="#8C99B0"
                     android:textSize="10.5sp" />
             </LinearLayout>
 
@@ -314,7 +314,7 @@
                     android:layout_width="74dp"
                     android:layout_height="wrap_content"
                     android:text="10:00-11:30"
-                    android:textColor="#38BDF8"
+                    android:textColor="#8FA8F0"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
                 <TextView
@@ -323,7 +323,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Course 2"
-                    android:textColor="#F8FAFC"
+                    android:textColor="#EEF2F8"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:ellipsize="end"
@@ -337,7 +337,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="CS-02"
-                    android:textColor="#94A3B8"
+                    android:textColor="#8C99B0"
                     android:textSize="10.5sp" />
             </LinearLayout>
 
@@ -360,7 +360,7 @@
                     android:layout_width="74dp"
                     android:layout_height="wrap_content"
                     android:text="11:30-01:00"
-                    android:textColor="#38BDF8"
+                    android:textColor="#8FA8F0"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
                 <TextView
@@ -369,7 +369,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Course 3"
-                    android:textColor="#F8FAFC"
+                    android:textColor="#EEF2F8"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:ellipsize="end"
@@ -383,7 +383,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="CS-03"
-                    android:textColor="#94A3B8"
+                    android:textColor="#8C99B0"
                     android:textSize="10.5sp" />
             </LinearLayout>
 
@@ -406,7 +406,7 @@
                     android:layout_width="74dp"
                     android:layout_height="wrap_content"
                     android:text="01:00-02:30"
-                    android:textColor="#38BDF8"
+                    android:textColor="#8FA8F0"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
                 <TextView
@@ -415,7 +415,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Course 4"
-                    android:textColor="#F8FAFC"
+                    android:textColor="#EEF2F8"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:ellipsize="end"
@@ -429,7 +429,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="CS-04"
-                    android:textColor="#94A3B8"
+                    android:textColor="#8C99B0"
                     android:textSize="10.5sp" />
             </LinearLayout>
 
@@ -452,7 +452,7 @@
                     android:layout_width="74dp"
                     android:layout_height="wrap_content"
                     android:text="02:30-04:00"
-                    android:textColor="#38BDF8"
+                    android:textColor="#8FA8F0"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
                 <TextView
@@ -461,7 +461,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Course 5"
-                    android:textColor="#F8FAFC"
+                    android:textColor="#EEF2F8"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:ellipsize="end"
@@ -475,7 +475,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="CS-05"
-                    android:textColor="#94A3B8"
+                    android:textColor="#8C99B0"
                     android:textSize="10.5sp" />
             </LinearLayout>
         </LinearLayout>

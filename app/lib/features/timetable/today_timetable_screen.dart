@@ -7,6 +7,8 @@ import '../../services/datesheet_parser.dart';
 import '../../services/home_widget_service.dart';
 import 'timetable_screen.dart';
 import 'utils/timetable_utils.dart';
+import 'package:app/theme/app_palette.dart';
+import 'package:app/widgets/hero_card.dart';
 
 class TodayTimetableScreen extends StatefulWidget {
   const TodayTimetableScreen({
@@ -31,9 +33,6 @@ class _TodayTimetableScreenState extends State<TodayTimetableScreen> {
   late final Timer _tickerTimer;
   DateTime _now = DateTime.now();
 
-  static const Color _accent = Color(0xFF2563EB); // Royal Blue
-  static const Color _green = Color(0xFF10B981); // Emerald
-  static const Color _purple = Color(0xFF8B5CF6);
 
   final List<String> _weekdays = [
     'Monday',
@@ -185,27 +184,34 @@ class _TodayTimetableScreenState extends State<TodayTimetableScreen> {
     return null;
   }
 
+  Future<void> _refresh() async {
+    await _loadData();
+    await HomeWidgetService.updateNextClassWidget();
+  }
+
+  void _openWeek() {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const TimetableScreen()));
+  }
+
+  static String _humanMinutes(int minutes) {
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    if (h == 0) return '$m min';
+    return m == 0 ? '$h h' : '$h h $m min';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    final bg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
-    final surface = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-    final border = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final t = _Tones.of(context);
 
     final isActualToday = _selectedDay.toLowerCase() == _getCurrentWeekdayName().toLowerCase();
     final todayExam = isActualToday ? _getTodayExam() : null;
     final classes = _getClassesForSelectedDay();
-
     final currentMinutes = _now.hour * 60 + _now.minute;
 
     _ParsedDayClass? ongoingClass;
     _ParsedDayClass? nextClass;
     var maxEndMinutes = 0;
-
     for (final c in classes) {
       if (c.endMinutes > maxEndMinutes) maxEndMinutes = c.endMinutes;
       if (isActualToday) {
@@ -216,369 +222,287 @@ class _TodayTimetableScreenState extends State<TodayTimetableScreen> {
         }
       }
     }
-
     final allDone = isActualToday && classes.isNotEmpty && ongoingClass == null && nextClass == null && currentMinutes >= maxEndMinutes;
 
+    final subtitle = [
+      if (_section != null) _section!,
+      if (_dept != null) getDeptFullName(_dept!),
+    ].join('   ');
+
     return Scaffold(
-      backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: surface,
-        elevation: 0,
-        centerTitle: false,
+        titleSpacing: 4,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              "Today's Timetable",
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: ink,
-              ),
-            ),
-            if (_section != null) ...[
-              const SizedBox(height: 2),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                    decoration: BoxDecoration(
-                      color: _accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      _section!,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: _accent,
-                      ),
-                    ),
-                  ),
-                  if (_dept != null) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      getDeptFullName(_dept!),
-                      style: TextStyle(fontSize: 11, color: muted),
-                    ),
-                  ],
-                ],
-              ),
-            ],
+            Text('Timetable', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: t.ink)),
+            if (subtitle.isNotEmpty)
+              Text(subtitle, style: TextStyle(fontSize: 12, color: t.muted), overflow: TextOverflow.ellipsis),
           ],
         ),
         actions: [
           IconButton(
-            tooltip: 'Weekly Timetable',
-            icon: const Icon(Icons.calendar_month_rounded, color: _accent),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const TimetableScreen()),
-              );
-            },
+            tooltip: 'Weekly timetable',
+            icon: Icon(Icons.calendar_view_week_rounded, color: t.ink),
+            onPressed: _openWeek,
           ),
           IconButton(
             tooltip: 'Refresh',
-            icon: Icon(Icons.refresh_rounded, color: muted),
-            onPressed: () async {
-              await _loadData();
-              await HomeWidgetService.updateNextClassWidget();
-            },
+            icon: Icon(Icons.refresh_rounded, color: t.muted),
+            onPressed: _refresh,
           ),
+          const SizedBox(width: 8),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, color: border),
-        ),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
-              onRefresh: () async {
-                await _loadData();
-                await HomeWidgetService.updateNextClassWidget();
-              },
+              onRefresh: _refresh,
+              color: t.accent,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                 children: [
-                  // Day Selector Pills
-                  _buildDaySelector(isDark: isDark, surface: surface, border: border, ink: ink, muted: muted),
-                  const SizedBox(height: 16),
-
-                  // Datesheet Exam Card (if today is exam day)
+                  _buildDaySelector(t),
+                  const SizedBox(height: 20),
                   if (todayExam != null) ...[
-                    _buildExamBanner(todayExam, isDark: isDark),
-                    const SizedBox(height: 16),
+                    _buildExamBanner(todayExam, t),
+                    const SizedBox(height: 12),
                   ],
-
-                  // Hero Live Status Card (only on actual today)
                   if (isActualToday) ...[
                     if (ongoingClass != null)
-                      _buildHeroLiveCard(
-                        ongoingClass: ongoingClass,
-                        currentMinutes: currentMinutes,
-                        nextClass: nextClass,
-                        isDark: isDark,
-                      )
+                      _buildHeroLiveCard(ongoingClass, currentMinutes, nextClass)
                     else if (nextClass != null)
-                      _buildHeroNextUpCard(
-                        nextClass: nextClass,
-                        currentMinutes: currentMinutes,
-                        isDark: isDark,
-                      )
+                      _buildHeroNextUpCard(nextClass, currentMinutes)
                     else if (allDone)
-                      _buildHeroAllDoneCard(isDark: isDark)
+                      _buildQuietCard(t, Icons.check_circle_outline_rounded, 'Done for today', "You've finished all your classes.")
                     else if (classes.isEmpty && todayExam == null)
-                      _buildHeroOffDayCard(isDark: isDark),
-                    const SizedBox(height: 20),
+                      _buildQuietCard(t, Icons.coffee_outlined, 'No classes today', 'Nothing on your timetable for today.'),
+                    const SizedBox(height: 28),
                   ],
-
-                  // Section Title
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Row(
-                        children: [
-                          Icon(Icons.schedule_rounded, size: 18, color: _accent),
-                          const SizedBox(width: 8),
-                          Text(
-                            "$_selectedDay's Schedule",
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: ink,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                      Expanded(
                         child: Text(
-                          "${classes.length} ${classes.length == 1 ? 'class' : 'classes'}",
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: muted,
-                          ),
+                          _selectedDay,
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.4, color: t.ink),
                         ),
+                      ),
+                      Text(
+                        '${classes.length} ${classes.length == 1 ? 'class' : 'classes'}',
+                        style: TextStyle(fontSize: 13, color: t.muted),
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
-
-                  // Classes Timeline List
                   if (classes.isEmpty)
-                    _buildEmptyScheduleCard(isDark: isDark, surface: surface, border: border, muted: muted)
+                    _buildEmptyScheduleCard(t)
                   else
-                    for (int i = 0; i < classes.length; i++) ...[
-                      _buildClassTimelineItem(
-                        item: classes[i],
-                        index: i,
-                        isFirst: i == 0,
-                        isLast: i == classes.length - 1,
-                        isActualToday: isActualToday,
-                        currentMinutes: currentMinutes,
-                        isDark: isDark,
-                        surface: surface,
-                        border: border,
-                        ink: ink,
-                        muted: muted,
-                      ),
-                    ],
-
-                  const SizedBox(height: 24),
-
-                  // Quick Switch to Full Timetable button
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      side: BorderSide(color: _accent.withValues(alpha: 0.5)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const TimetableScreen()),
-                      );
-                    },
-                    icon: const Icon(Icons.grid_view_rounded, size: 18, color: _accent),
-                    label: const Text(
-                      "View Full Weekly Timetable",
-                      style: TextStyle(fontWeight: FontWeight.bold, color: _accent),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-    );
-  }
-
-  Widget _buildDaySelector({
-    required bool isDark,
-    required Color surface,
-    required Color border,
-    required Color ink,
-    required Color muted,
-  }) {
-    final currentDay = _getCurrentWeekdayName();
-
-    return SizedBox(
-      height: 44,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: _weekdays.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final day = _weekdays[index];
-          final isSelected = day.toLowerCase() == _selectedDay.toLowerCase();
-          final isToday = day.toLowerCase() == currentDay.toLowerCase();
-
-          return InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () {
-              setState(() {
-                _selectedDay = day;
-              });
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? _accent
-                    : (isDark ? const Color(0xFF1E293B) : Colors.white),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: isSelected ? _accent : border,
-                  width: isSelected ? 1.5 : 1,
-                ),
-                boxShadow: isSelected
-                    ? [
-                        BoxShadow(
-                          color: _accent.withValues(alpha: 0.25),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        )
-                      ]
-                    : null,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    day.substring(0, 3),
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                      color: isSelected
-                          ? Colors.white
-                          : (isToday ? _accent : ink),
-                    ),
-                  ),
-                  if (isToday) ...[
-                    const SizedBox(width: 5),
                     Container(
-                      width: 6,
-                      height: 6,
                       decoration: BoxDecoration(
-                        color: isSelected ? Colors.white : _accent,
-                        shape: BoxShape.circle,
+                        color: t.surface,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Column(
+                        children: [
+                          for (int i = 0; i < classes.length; i++) ...[
+                            if (i > 0) Divider(height: 1, color: t.border, indent: 84),
+                            _buildClassRow(classes[i], isActualToday, currentMinutes, t),
+                          ],
+                        ],
                       ),
                     ),
-                  ],
+                  const SizedBox(height: 16),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: _openWeek,
+                      icon: const Icon(Icons.calendar_view_week_rounded, size: 18),
+                      label: const Text('Open the weekly grid'),
+                    ),
+                  ),
                 ],
               ),
             ),
-          );
-        },
-      ),
     );
   }
 
-  Widget _buildExamBanner(DatesheetEvent exam, {required bool isDark}) {
+  Widget _buildDaySelector(_Tones t) {
+    final currentDay = _getCurrentWeekdayName();
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? [const Color(0xFF78350F), const Color(0xFF451A03)]
-              : [const Color(0xFFFEF3C7), const Color(0xFFFDE68A)],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.amber.shade600.withValues(alpha: 0.4)),
+        color: t.surface,
+        borderRadius: BorderRadius.circular(22),
       ),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: Colors.amber.shade500.withValues(alpha: 0.2),
-              shape: BoxShape.circle,
+          for (final day in _weekdays)
+            Expanded(
+              child: Builder(builder: (context) {
+                final selected = day.toLowerCase() == _selectedDay.toLowerCase();
+                final isToday = day.toLowerCase() == currentDay.toLowerCase();
+                final fg = selected ? t.onAccent : t.ink;
+                return Semantics(
+                  selected: selected,
+                  button: true,
+                  label: isToday ? '$day, today' : day,
+                  child: InkWell(
+                    onTap: () => setState(() => _selectedDay = day),
+                    borderRadius: BorderRadius.circular(14),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: selected ? t.accent : Colors.transparent,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(day.substring(0, 3), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: fg)),
+                          const SizedBox(height: 3),
+                          Container(
+                            width: 4,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: isToday ? (selected ? t.onAccent : t.accent) : Colors.transparent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }),
             ),
-            child: const Icon(Icons.assignment_turned_in_rounded, color: Colors.amber, size: 24),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildExamBanner(DatesheetEvent exam, _Tones t) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: t.warningSoft, borderRadius: BorderRadius.circular(22)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            exam.type.trim().isEmpty ? 'Exam today' : '${exam.type.trim()} exam today',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: t.warning),
           ),
+          const SizedBox(height: 4),
+          Text(exam.courseName, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: t.ink)),
+          const SizedBox(height: 2),
+          Text(exam.time, style: TextStyle(fontSize: 13, color: t.muted)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroLiveCard(_ParsedDayClass ongoing, int currentMinutes, _ParsedDayClass? next) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = HeroCard.fill(isDark);
+    const fg = HeroCard.fg;
+    final soft = fg.withValues(alpha: 0.72);
+    final duration = (ongoing.endMinutes - ongoing.startMinutes).clamp(1, 480);
+    final elapsed = (currentMinutes - ongoing.startMinutes).clamp(0, duration);
+    final remaining = ongoing.endMinutes - currentMinutes;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(22)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('In class now, ${_humanMinutes(remaining)} left', style: TextStyle(fontSize: 13, color: soft)),
+          const SizedBox(height: 6),
+          Text(
+            ongoing.event.course,
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.5, height: 1.2, color: fg),
+          ),
+          const SizedBox(height: 14),
+          _Facts(
+            facts: [
+              ('Room', ongoing.event.room.isNotEmpty ? ongoing.event.room : 'TBA'),
+              ('Time', ongoing.event.time),
+            ],
+            label: soft,
+            value: fg,
+          ),
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(
+              value: elapsed / duration,
+              minHeight: 3,
+              backgroundColor: fg.withValues(alpha: 0.2),
+              valueColor: AlwaysStoppedAnimation<Color>(fg),
+            ),
+          ),
+          if (next != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Next: ${next.event.course} at ${next.event.time.split('-').first.trim()}',
+              style: TextStyle(fontSize: 12, color: soft),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroNextUpCard(_ParsedDayClass next, int currentMinutes) {
+    return HeroCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Next class in ${_humanMinutes(next.startMinutes - currentMinutes)}',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: HeroCard.sub),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            next.event.course,
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.5, height: 1.2, color: HeroCard.fg),
+          ),
+          const SizedBox(height: 14),
+          _Facts(
+            facts: [
+              ('Room', next.event.room.isNotEmpty ? next.event.room : 'TBA'),
+              ('Time', next.event.time),
+              if (next.event.section.isNotEmpty) ('Section', next.event.section),
+            ],
+            label: HeroCard.sub,
+            value: HeroCard.fg,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuietCard(_Tones t, IconData icon, String title, String body) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 22, color: t.muted),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.amber.shade800,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        exam.type.toUpperCase(),
-                        style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.white),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      "Exam Today",
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.amber.shade200 : Colors.amber.shade900,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  exam.courseName,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF78350F),
-                  ),
-                ),
+                Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
                 const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.access_time_filled_rounded,
-                      size: 13,
-                      color: isDark ? Colors.amber.shade200 : Colors.amber.shade900,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      exam.time,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? Colors.amber.shade100 : Colors.amber.shade900,
-                      ),
-                    ),
-                  ],
-                ),
+                Text(body, style: TextStyle(fontSize: 13, color: t.muted)),
               ],
             ),
           ),
@@ -587,595 +511,133 @@ class _TodayTimetableScreenState extends State<TodayTimetableScreen> {
     );
   }
 
-  Widget _buildHeroLiveCard({
-    required _ParsedDayClass ongoingClass,
-    required int currentMinutes,
-    _ParsedDayClass? nextClass,
-    required bool isDark,
-  }) {
-    final duration = (ongoingClass.endMinutes - ongoingClass.startMinutes).clamp(1, 480);
-    final elapsed = (currentMinutes - ongoingClass.startMinutes).clamp(0, duration);
-    final progress = elapsed / duration;
-    final remainingMins = ongoingClass.endMinutes - currentMinutes;
-
+  Widget _buildEmptyScheduleCard(_Tones t) {
     return Container(
-      padding: const EdgeInsets.all(18),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? [const Color(0xFF064E3B), const Color(0xFF022C22)]
-              : [const Color(0xFFECFDF5), const Color(0xFFD1FAE5)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _green.withValues(alpha: 0.4), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: _green.withValues(alpha: isDark ? 0.15 : 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: t.surface,
+        borderRadius: BorderRadius.circular(22),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: _green.withValues(alpha: isDark ? 0.3 : 0.2),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: _green,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      "LIVE NOW",
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF065F46),
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                "$remainingMins mins left",
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF047857),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            ongoingClass.event.course,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: isDark ? Colors.white : const Color(0xFF064E3B),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Icon(Icons.access_time_filled_rounded, size: 14, color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF059669)),
-              const SizedBox(width: 4),
-              Text(
-                ongoingClass.event.time,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? const Color(0xFFD1FAE5) : const Color(0xFF065F46),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Icon(Icons.location_on_rounded, size: 14, color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF059669)),
-              const SizedBox(width: 4),
-              Text(
-                ongoingClass.event.room,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? const Color(0xFFD1FAE5) : const Color(0xFF065F46),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          // Progress bar
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: progress.clamp(0.0, 1.0),
-              minHeight: 6,
-              backgroundColor: isDark ? const Color(0xFF065F46) : const Color(0xFFA7F3D0),
-              valueColor: const AlwaysStoppedAnimation<Color>(_green),
-            ),
-          ),
-          if (nextClass != null) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: isDark ? Colors.black.withValues(alpha: 0.2) : Colors.white.withValues(alpha: 0.7),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  Text(
-                    "Next: ",
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white70 : const Color(0xFF065F46),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      "${nextClass.event.course} (${nextClass.event.time})",
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: isDark ? Colors.white : const Color(0xFF047857),
-                        fontWeight: FontWeight.w600,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          Icon(Icons.event_busy_outlined, size: 32, color: t.muted),
+          const SizedBox(height: 10),
+          Text('No classes on $_selectedDay', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
+          const SizedBox(height: 2),
+          Text('Pick another day above.', style: TextStyle(fontSize: 13, color: t.muted)),
         ],
       ),
     );
   }
 
-  Widget _buildHeroNextUpCard({
-    required _ParsedDayClass nextClass,
-    required int currentMinutes,
-    required bool isDark,
-  }) {
-    final minsUntil = nextClass.startMinutes - currentMinutes;
-    final hours = minsUntil ~/ 60;
-    final mins = minsUntil % 60;
-    final timeStr = hours > 0 ? "$hours h $mins m" : "$mins mins";
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? [const Color(0xFF1E3A8A), const Color(0xFF172554)]
-              : [const Color(0xFFEFF6FF), const Color(0xFFDBEAFE)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _accent.withValues(alpha: 0.4), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: _accent.withValues(alpha: isDark ? 0.15 : 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: _accent.withValues(alpha: isDark ? 0.3 : 0.2),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.timer_outlined, size: 14, color: Color(0xFF60A5FA)),
-                    const SizedBox(width: 5),
-                    Text(
-                      "NEXT UP",
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1E40AF),
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                "Starts in $timeStr",
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            nextClass.event.course,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: isDark ? Colors.white : const Color(0xFF1E3A8A),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Icon(Icons.access_time_rounded, size: 14, color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB)),
-              const SizedBox(width: 4),
-              Text(
-                nextClass.event.time,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? const Color(0xFFDBEAFE) : const Color(0xFF1E40AF),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Icon(Icons.location_on_rounded, size: 14, color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB)),
-              const SizedBox(width: 4),
-              Text(
-                nextClass.event.room,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? const Color(0xFFDBEAFE) : const Color(0xFF1E40AF),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeroAllDoneCard({required bool isDark}) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _purple.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: _purple.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.celebration_rounded, color: _purple, size: 28),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "All Classes Done Today",
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  "You're free for the rest of the day. Relax and prepare for tomorrow.",
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeroOffDayCard({required bool isDark}) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: _accent.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.coffee_rounded, color: _accent, size: 28),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "No Classes Today",
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  "Enjoy your free day or catch up on coursework.",
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyScheduleCard({
-    required bool isDark,
-    required Color surface,
-    required Color border,
-    required Color muted,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(32),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border),
-      ),
-      child: Center(
-        child: Column(
-          children: [
-            Icon(Icons.event_busy_rounded, size: 48, color: muted.withValues(alpha: 0.5)),
-            const SizedBox(height: 12),
-            Text(
-              "No classes scheduled for $_selectedDay",
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white70 : const Color(0xFF334155),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              "Take a break or check other days above.",
-              style: TextStyle(fontSize: 12, color: muted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildClassTimelineItem({
-    required _ParsedDayClass item,
-    required int index,
-    required bool isFirst,
-    required bool isLast,
-    required bool isActualToday,
-    required int currentMinutes,
-    required bool isDark,
-    required Color surface,
-    required Color border,
-    required Color ink,
-    required Color muted,
-  }) {
+  Widget _buildClassRow(_ParsedDayClass item, bool isActualToday, int currentMinutes, _Tones t) {
     final isOngoing = isActualToday && currentMinutes >= item.startMinutes && currentMinutes < item.endMinutes;
     final isDone = isActualToday && currentMinutes >= item.endMinutes;
+    final parts = item.event.time.split('-');
+    final start = parts.first.trim();
+    final end = parts.length > 1 ? parts[1].trim() : '';
+    final titleColor = isDone ? t.muted : t.ink;
+    final details = [
+      item.event.room.isNotEmpty ? item.event.room : 'Room TBA',
+      if (item.event.section.isNotEmpty) item.event.section,
+    ].join('   ');
 
-    Color statusColor = _accent;
-    String statusLabel = "Upcoming";
-    IconData statusIcon = Icons.access_time_rounded;
-
-    if (isOngoing) {
-      statusColor = _green;
-      statusLabel = "In Progress";
-      statusIcon = Icons.radio_button_checked_rounded;
-    } else if (isDone) {
-      statusColor = muted;
-      statusLabel = "Completed";
-      statusIcon = Icons.check_circle_rounded;
-    }
-
-    return IntrinsicHeight(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Timeline Indicator Bar
           SizedBox(
-            width: 32,
+            width: 52,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 14,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: isOngoing
-                        ? _green
-                        : (isDone ? muted : surface),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: isOngoing ? _green : (isDone ? muted : _accent),
-                      width: 2.5,
-                    ),
-                  ),
-                ),
-                if (!isLast)
-                  Expanded(
-                    child: Container(
-                      width: 2,
-                      color: isDone ? border : _accent.withValues(alpha: 0.25),
-                    ),
-                  ),
+                Text(start, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: titleColor)),
+                if (end.isNotEmpty) Text(end, style: TextStyle(fontSize: 12, color: t.muted)),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-
-          // Class Card
-          Expanded(
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 14),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: isOngoing
-                    ? (isDark ? const Color(0xFF064E3B).withValues(alpha: 0.3) : const Color(0xFFECFDF5))
-                    : surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: isOngoing
-                      ? _green.withValues(alpha: 0.6)
-                      : border,
-                  width: isOngoing ? 1.5 : 1,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.15 : 0.03),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: statusColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(statusIcon, size: 12, color: statusColor),
-                            const SizedBox(width: 4),
-                            Text(
-                              statusLabel,
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: statusColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        item.event.time,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: isOngoing ? (isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857)) : ink,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    item.event.course,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: isDone ? muted : ink,
-                      decoration: isDone ? TextDecoration.none : null,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.location_on_rounded, size: 12, color: muted),
-                            const SizedBox(width: 4),
-                            Text(
-                              item.event.room.isNotEmpty ? item.event.room : "TBA",
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: ink,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (item.event.section.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            item.event.section,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: muted,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
+          Container(
+            width: 2,
+            height: 38,
+            margin: const EdgeInsets.only(right: 14),
+            decoration: BoxDecoration(
+              color: isOngoing ? t.accent : t.border,
+              borderRadius: BorderRadius.circular(1),
             ),
           ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.event.course, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25, color: titleColor)),
+                const SizedBox(height: 2),
+                Text(details, style: TextStyle(fontSize: 12, color: t.muted)),
+              ],
+            ),
+          ),
+          if (isOngoing)
+            Container(
+              margin: const EdgeInsets.only(left: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(color: t.accentSoft, borderRadius: BorderRadius.circular(999)),
+              child: Text('Now', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: t.accent)),
+            )
+          else if (isDone)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, top: 2),
+              child: Text('Done', style: TextStyle(fontSize: 12, color: t.muted)),
+            ),
         ],
       ),
+    );
+  }
+}
+
+/// Resolved colors for the active theme.
+class _Tones {
+  _Tones(bool d)
+      : ink = d ? AppPalette.dText : AppPalette.ink,
+        muted = d ? AppPalette.dMuted : AppPalette.muted,
+        surface = d ? AppPalette.dSurface : AppPalette.surface,
+        fill = d ? AppPalette.dBg : AppPalette.fill,
+        border = d ? AppPalette.dBorder : AppPalette.border,
+        accent = AppPalette.accent(d),
+        accentSoft = d ? AppPalette.dAccentSoft : AppPalette.accentSoft,
+        onAccent = AppPalette.onAccent(d),
+        warning = d ? AppPalette.dWarning : AppPalette.warningDeep,
+        warningSoft = d ? AppPalette.dWarningSoft : AppPalette.warningSoft;
+
+  factory _Tones.of(BuildContext context) => _Tones(Theme.of(context).brightness == Brightness.dark);
+
+  final Color ink, muted, surface, fill, border, accent, accentSoft, onAccent, warning, warningSoft;
+}
+
+/// Small label-over-value facts laid out in a row.
+class _Facts extends StatelessWidget {
+  const _Facts({required this.facts, required this.label, required this.value});
+
+  final List<(String, String)> facts;
+  final Color label;
+  final Color value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 24,
+      runSpacing: 8,
+      children: [
+        for (final (name, text) in facts)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(name, style: TextStyle(fontSize: 12, color: label)),
+              const SizedBox(height: 2),
+              Text(text, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: value)),
+            ],
+          ),
+      ],
     );
   }
 }

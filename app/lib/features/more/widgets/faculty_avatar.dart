@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../models/faculty.dart';
+import 'package:app/theme/tones.dart';
 
 class FacultyAvatar extends StatelessWidget {
   const FacultyAvatar({
@@ -11,69 +12,50 @@ class FacultyAvatar extends StatelessWidget {
   final Faculty faculty;
   final double size;
 
-  Widget _buildInitialsAvatar(String name) {
+  static String _initials(String name) {
+    const titles = {'dr.', 'dr', 'mr.', 'ms.', 'mrs.', 'prof.'};
     final initials = name
         .split(' ')
-        .where((s) => s.isNotEmpty && s.toLowerCase() != 'dr.' && s.toLowerCase() != 'mr.' && s.toLowerCase() != 'ms.')
+        .where((s) => s.isNotEmpty && !titles.contains(s.toLowerCase()))
         .map((s) => s[0])
         .take(2)
-        .join('')
+        .join()
         .toUpperCase();
+    if (initials.isNotEmpty) return initials;
+    return name.isNotEmpty ? name[0].toUpperCase() : '?';
+  }
 
-    final displayInitials = initials.isNotEmpty
-        ? initials
-        : name.isNotEmpty
-            ? name[0].toUpperCase()
-            : '?';
-
+  Widget _buildInitialsAvatar(Tones t) {
     return Container(
       width: size,
       height: size,
-      decoration: const BoxDecoration(
-        color: Color(0xFFEFF6FF), // Soft Blue
-        shape: BoxShape.circle,
-      ),
       alignment: Alignment.center,
+      decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
       child: Text(
-        displayInitials,
-        style: TextStyle(
-          color: const Color(0xFF2563EB), // Royal Blue
-          fontWeight: FontWeight.bold,
-          fontSize: size * 0.38,
-        ),
+        _initials(faculty.name),
+        style: TextStyle(color: t.muted, fontWeight: FontWeight.w500, fontSize: size * 0.36),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final t = Tones.of(context);
     final imgUrl = faculty.imgUrl.trim();
-    final hasImage = imgUrl.isNotEmpty && 
-        (imgUrl.startsWith('http://') || imgUrl.startsWith('https://'));
+    final hasImage = imgUrl.startsWith('http://') || imgUrl.startsWith('https://');
+    if (!hasImage) return _buildInitialsAvatar(t);
 
-    if (hasImage) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(size / 2),
-        child: Image.network(
-          imgUrl,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          loadingBuilder: (context, child, loadingProgress) {
-            if (loadingProgress == null) return child;
-            return SizedBox(
-              width: size,
-              height: size,
-              child: const CircularProgressIndicator(strokeWidth: 2),
-            );
-          },
-          errorBuilder: (context, error, stackTrace) {
-            return _buildInitialsAvatar(faculty.name);
-          },
-        ),
-      );
-    } else {
-      return _buildInitialsAvatar(faculty.name);
-    }
+    return ClipOval(
+      child: Image.network(
+        imgUrl,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        semanticLabel: faculty.name,
+        // Initials stand in while the photo loads or if it fails.
+        loadingBuilder: (context, child, progress) => progress == null ? child : _buildInitialsAvatar(t),
+        errorBuilder: (context, error, stackTrace) => _buildInitialsAvatar(t),
+      ),
+    );
   }
 }

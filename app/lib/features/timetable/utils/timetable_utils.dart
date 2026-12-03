@@ -1,23 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:app/theme/app_palette.dart';
 
 Color getDeptColor(String dept) {
-  switch (dept.toUpperCase()) {
+  // Sections look like BCS-6B / MDS-1A: drop the degree letter so BCS maps to CS.
+  final d = dept.toUpperCase();
+  switch (RegExp(r'^[BMP][A-Z]{2}$').hasMatch(d) ? d.substring(1) : d) {
     case 'CS':
-      return Colors.indigo;
+      return AppPalette.accentNow;
     case 'SE':
-      return Colors.teal;
+      return AppPalette.success;
     case 'AI':
-      return Colors.deepPurple;
+      return AppPalette.accentNow;
     case 'DS':
-      return Colors.blue;
+      return AppPalette.accentNow;
     case 'CY':
-      return Colors.redAccent;
+      return AppPalette.danger;
     case 'BA':
-      return Colors.orange;
+      return AppPalette.warning;
     case 'FT':
-      return Colors.green;
+      return AppPalette.success;
     default:
-      return Colors.blueGrey;
+      return AppPalette.faint;
   }
 }
 

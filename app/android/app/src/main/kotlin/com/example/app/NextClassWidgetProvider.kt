@@ -158,21 +158,28 @@ class NextClassWidgetProvider : HomeWidgetProvider() {
 
         // Attach click intent to open the app and navigate to today's timetable when tapping anywhere on the widget
         try {
-            val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
-                data = android.net.Uri.parse("flexconnect://today_timetable")
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            if (launchIntent != null) {
-                val pendingIntent = PendingIntent.getActivity(
-                    context,
-                    0,
-                    launchIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
-            }
+            val pendingIntent = es.antonborri.home_widget.HomeWidgetLaunchIntent.getActivity(
+                context,
+                MainActivity::class.java,
+                android.net.Uri.parse("flexconnect://today_timetable")
+            )
+            views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
         } catch (e: Exception) {
-            // Ignore click intent errors
+            try {
+                val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+                    data = android.net.Uri.parse("flexconnect://today_timetable")
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                if (launchIntent != null) {
+                    val pendingIntent = PendingIntent.getActivity(
+                        context,
+                        0,
+                        launchIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+                }
+            } catch (e2: Exception) {}
         }
 
         val cal = Calendar.getInstance()
@@ -225,7 +232,7 @@ class NextClassWidgetProvider : HomeWidgetProvider() {
 
             views.setTextViewText(R.id.widget_status_badge, "EXAM")
             views.setInt(R.id.widget_status_badge, "setBackgroundResource", R.drawable.widget_badge_live)
-            views.setTextColor(R.id.widget_status_badge, Color.parseColor("#FDE047"))
+            views.setTextColor(R.id.widget_status_badge, Color.parseColor("#E3C07A"))
 
             views.setTextViewText(R.id.widget_hero_course, "$todayExamCourse ($todayExamType)")
             views.setTextViewText(R.id.widget_hero_time, todayExamTime ?: "Exam Session")
@@ -345,7 +352,7 @@ class NextClassWidgetProvider : HomeWidgetProvider() {
             val countdownBadge = if (minsLeft <= 1) "1M LEFT" else "${minsLeft}M LEFT"
             views.setTextViewText(R.id.widget_status_badge, "IN PROGRESS • $countdownBadge")
             views.setInt(R.id.widget_status_badge, "setBackgroundResource", R.drawable.widget_badge_live)
-            views.setTextColor(R.id.widget_status_badge, Color.parseColor("#6EE7B7"))
+            views.setTextColor(R.id.widget_status_badge, Color.parseColor("#8CC5A6"))
 
             views.setTextViewText(R.id.widget_hero_course, ongoingClass.course)
             views.setTextViewText(R.id.widget_hero_time, ongoingClass.time)
@@ -366,21 +373,21 @@ class NextClassWidgetProvider : HomeWidgetProvider() {
                         R.id.widget_hero_attendance_text,
                         String.format("%.1f%% • %d %s available", pct, bunks, bunkLabel)
                     )
-                    views.setTextColor(R.id.widget_hero_attendance_text, Color.parseColor("#6EE7B7"))
+                    views.setTextColor(R.id.widget_hero_attendance_text, Color.parseColor("#8CC5A6"))
                     views.setInt(R.id.widget_hero_attendance_container, "setBackgroundResource", R.drawable.widget_badge_bunk)
                 } else if (!isBelow80 && bunks == 0) {
                     views.setTextViewText(
                         R.id.widget_hero_attendance_text,
                         String.format("%.1f%% • On border (0 bunks)", pct)
                     )
-                    views.setTextColor(R.id.widget_hero_attendance_text, Color.parseColor("#FDE047"))
+                    views.setTextColor(R.id.widget_hero_attendance_text, Color.parseColor("#E3C07A"))
                     views.setInt(R.id.widget_hero_attendance_container, "setBackgroundResource", R.drawable.widget_badge_urgent)
                 } else {
                     views.setTextViewText(
                         R.id.widget_hero_attendance_text,
                         String.format("%.1f%% • Short (Attend next %d)", pct, minAttend)
                     )
-                    views.setTextColor(R.id.widget_hero_attendance_text, Color.parseColor("#FCA5A5"))
+                    views.setTextColor(R.id.widget_hero_attendance_text, Color.parseColor("#E08A86"))
                     views.setInt(R.id.widget_hero_attendance_container, "setBackgroundResource", R.drawable.widget_badge_danger)
                 }
             } else {
@@ -406,11 +413,11 @@ class NextClassWidgetProvider : HomeWidgetProvider() {
             if (minsUntil <= 15) {
                 views.setTextViewText(R.id.widget_status_badge, "STARTS IN $countdownBadge")
                 views.setInt(R.id.widget_status_badge, "setBackgroundResource", R.drawable.widget_badge_urgent)
-                views.setTextColor(R.id.widget_status_badge, Color.parseColor("#FDE047"))
+                views.setTextColor(R.id.widget_status_badge, Color.parseColor("#E3C07A"))
             } else {
                 views.setTextViewText(R.id.widget_status_badge, "UP NEXT • IN $countdownBadge")
                 views.setInt(R.id.widget_status_badge, "setBackgroundResource", R.drawable.widget_badge_next)
-                views.setTextColor(R.id.widget_status_badge, Color.parseColor("#93C5FD"))
+                views.setTextColor(R.id.widget_status_badge, Color.parseColor("#8FA8F0"))
             }
 
             views.setTextViewText(R.id.widget_hero_course, nextClass.course)
@@ -432,21 +439,21 @@ class NextClassWidgetProvider : HomeWidgetProvider() {
                         R.id.widget_hero_attendance_text,
                         String.format("%.1f%% • %d %s available", pct, bunks, bunkLabel)
                     )
-                    views.setTextColor(R.id.widget_hero_attendance_text, Color.parseColor("#6EE7B7"))
+                    views.setTextColor(R.id.widget_hero_attendance_text, Color.parseColor("#8CC5A6"))
                     views.setInt(R.id.widget_hero_attendance_container, "setBackgroundResource", R.drawable.widget_badge_bunk)
                 } else if (!isBelow80 && bunks == 0) {
                     views.setTextViewText(
                         R.id.widget_hero_attendance_text,
                         String.format("%.1f%% • On border (0 bunks)", pct)
                     )
-                    views.setTextColor(R.id.widget_hero_attendance_text, Color.parseColor("#FDE047"))
+                    views.setTextColor(R.id.widget_hero_attendance_text, Color.parseColor("#E3C07A"))
                     views.setInt(R.id.widget_hero_attendance_container, "setBackgroundResource", R.drawable.widget_badge_urgent)
                 } else {
                     views.setTextViewText(
                         R.id.widget_hero_attendance_text,
                         String.format("%.1f%% • Short (Attend next %d)", pct, minAttend)
                     )
-                    views.setTextColor(R.id.widget_hero_attendance_text, Color.parseColor("#FCA5A5"))
+                    views.setTextColor(R.id.widget_hero_attendance_text, Color.parseColor("#E08A86"))
                     views.setInt(R.id.widget_hero_attendance_container, "setBackgroundResource", R.drawable.widget_badge_danger)
                 }
             } else {

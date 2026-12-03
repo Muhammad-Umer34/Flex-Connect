@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:app/theme/app_palette.dart';
 
 class OnboardingScreen extends StatefulWidget {
   final VoidCallback onFinished;
@@ -15,33 +16,33 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int _currentPage = 0;
 
   final List<OnboardingSlide> _slides = [
-    const OnboardingSlide(
-      title: 'Portal Sync & Marks Alerts',
+    OnboardingSlide(
+      title: 'Portal sync and marks alerts',
       description: 'Sync your grades, transcripts, and courses with offline caching and real-time alerts whenever new marks are posted.',
       icon: Icons.sync_rounded,
-      iconColor: Color(0xFF2563EB),
-      bgColor: Color(0xFFEFF6FF),
+      iconColor: AppPalette.accentNow,
+      bgColor: AppPalette.accentSoft,
     ),
-    const OnboardingSlide(
+    OnboardingSlide(
       title: 'Attendance & Safe Bunks',
       description: 'Monitor your attendance percentages in real-time. Know exactly how many classes you can miss safely without risking a fine.',
       icon: Icons.event_available_rounded,
-      iconColor: Color(0xFF10B981),
-      bgColor: Color(0xFFECFDF5),
+      iconColor: AppPalette.success,
+      bgColor: AppPalette.successSoft,
     ),
-    const OnboardingSlide(
+    OnboardingSlide(
       title: 'Timetable & Home Widget',
       description: 'Upload your campus schedule, pin the Next Class Android widget to your home screen, and find free classrooms on campus.',
       icon: Icons.calendar_month_rounded,
-      iconColor: Color(0xFF8B5CF6),
-      bgColor: Color(0xFFF5F3FF),
+      iconColor: AppPalette.accentNow,
+      bgColor: AppPalette.accentSoft,
     ),
-    const OnboardingSlide(
-      title: 'Exam Datesheet & GPA Tools',
+    OnboardingSlide(
+      title: 'Exam datesheet and GPA tools',
       description: 'Scan exam datesheets, calculate required marks for target grades, simulate your CGPA, and access past papers.',
       icon: Icons.calculate_rounded,
-      iconColor: Color(0xFFF59E0B),
-      bgColor: Color(0xFFFEF3C7),
+      iconColor: AppPalette.warning,
+      bgColor: AppPalette.warningSoft,
     ),
   ];
 
@@ -62,7 +63,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+      backgroundColor: isDark ? AppPalette.dBg : AppPalette.lBg,
       body: SafeArea(
         child: Column(
           children: [
@@ -77,7 +78,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         child: Text(
                           'Skip',
                           style: TextStyle(
-                            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280),
+                            color: isDark ? AppPalette.dMuted : AppPalette.muted,
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
                           ),
@@ -122,9 +123,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           slide.title,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: isDark ? Colors.white : const Color(0xFF0F172A),
+                            color: isDark ? AppPalette.dText : AppPalette.ink,
                             fontSize: 24,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w600,
                             letterSpacing: -0.5,
                           ),
                         ),
@@ -133,7 +134,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           slide.description,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF4B5563),
+                            color: isDark ? AppPalette.dMuted : AppPalette.ink2,
                             fontSize: 14,
                             height: 1.6,
                           ),
@@ -162,8 +163,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         height: 8,
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? const Color(0xFF2563EB)
-                              : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
+                              ? Theme.of(context).colorScheme.primary
+                              : (isDark ? AppPalette.dBorder : AppPalette.borderStrong),
                           borderRadius: BorderRadius.circular(4),
                         ),
                       );
@@ -179,18 +180,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         ? ElevatedButton(
                             onPressed: _completeOnboarding,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF2563EB),
-                              foregroundColor: Colors.white,
+                              backgroundColor: AppPalette.accentNow,
+                              foregroundColor: AppPalette.onAccentNow,
                               elevation: 0,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(14),
                               ),
                             ),
                             child: const Text(
-                              'Get Started',
+                              'Get started',
                               style: TextStyle(
                                 fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           )
@@ -206,11 +207,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   );
                                 },
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF2563EB),
-                                  foregroundColor: Colors.white,
+                                  backgroundColor: AppPalette.accentNow,
+                                  foregroundColor: AppPalette.onAccentNow,
                                   elevation: 0,
                                   shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
+                                    borderRadius: BorderRadius.circular(14),
                                   ),
                                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                                 ),
@@ -221,7 +222,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       'Next',
                                       style: TextStyle(
                                         fontSize: 14,
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                     SizedBox(width: 8),

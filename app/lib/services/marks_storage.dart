@@ -20,9 +20,21 @@ class MarksStorage {
     highlightedCoursesNotifier.value = highlights;
   }
 
-  static Future<MarksSnapshot?> load() async {
+  static Future<MarksSnapshot?> load([String? semesterId]) async {
     final preferences = await SharedPreferences.getInstance();
-    final storedMarks = preferences.getString(marksDataKey);
+    String? storedMarks;
+
+    if (semesterId != null && semesterId.isNotEmpty) {
+      storedMarks = preferences.getString('${marksDataKey}_$semesterId');
+      if (storedMarks == null || storedMarks.isEmpty) {
+        final activeSync = preferences.getString('flex_selected_sync_semester');
+        if (activeSync == semesterId) {
+          storedMarks = preferences.getString(marksDataKey);
+        }
+      }
+    } else {
+      storedMarks = preferences.getString(marksDataKey);
+    }
 
     if (storedMarks == null || storedMarks.isEmpty) {
       return null;
@@ -36,6 +48,23 @@ class MarksStorage {
       return MarksSnapshot.fromJson(decoded);
     } catch (_) {
       return null;
+    }
+  }
+
+  static Future<void> save(
+    Map<String, dynamic> data, [
+    String? semesterId,
+    bool isCurrent = false,
+  ]) async {
+    final preferences = await SharedPreferences.getInstance();
+    final jsonStr = jsonEncode(data);
+
+    if (semesterId != null && semesterId.isNotEmpty) {
+      await preferences.setString('${marksDataKey}_$semesterId', jsonStr);
+    }
+
+    if (isCurrent || semesterId == null || semesterId.isEmpty) {
+      await preferences.setString(marksDataKey, jsonStr);
     }
   }
 

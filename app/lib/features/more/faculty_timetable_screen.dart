@@ -1,14 +1,14 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/timetable_models.dart';
 import '../../services/timetable_storage.dart';
 import '../../models/faculty.dart';
-import '../../models/faculty_review.dart';
 import '../../services/faculty_review_storage.dart';
 import 'widgets/faculty_details_sheet.dart';
 import 'widgets/faculty_avatar.dart';
+import 'package:app/theme/tones.dart';
+import 'package:app/widgets/hero_card.dart';
 
 class FacultyTimetableScreen extends StatefulWidget {
   const FacultyTimetableScreen({super.key});
@@ -27,10 +27,8 @@ class _FacultyTimetableScreenState extends State<FacultyTimetableScreen> {
   
   final TextEditingController _searchController = TextEditingController();
   List<TimetableDayEvent> _teacherSchedule = [];
+  List<TimetableDayEvent> _allEvents = [];
 
-  static const Color _accent = Color(0xFF2563EB); // Royal Blue
-  static const Color _ink = Color(0xFF0F172A); // Dark Slate
-  static const Color _muted = Color(0xFF6B7280); // Cool Gray
 
   @override
   void initState() {
@@ -97,6 +95,7 @@ class _FacultyTimetableScreenState extends State<FacultyTimetableScreen> {
       if (mounted) {
         setState(() {
           _allTeachers = resolvedTeachers;
+          _allEvents = snapshot.schedule;
           _filteredTeachers = resolvedTeachers;
           _isLoading = false;
         });
@@ -193,182 +192,131 @@ class _FacultyTimetableScreenState extends State<FacultyTimetableScreen> {
 
   Future<void> _launchEmail(String email) async {
     if (email.isEmpty) return;
-    final uri = Uri(
-      scheme: 'mailto',
-      path: email,
-    );
-    try {
-      // Launch external application mode prompts Gmail or default mail composer
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not open email compose to $email')),
-          );
-        }
-      }
-    } catch (e) {
+    void fail() {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error opening email client: $e')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No email app found on this phone.')));
       }
+    }
+
+    try {
+      if (!await launchUrl(Uri(scheme: 'mailto', path: email), mode: LaunchMode.externalApplication)) fail();
+    } catch (_) {
+      fail();
     }
   }
 
   void _showFacultyReviews(Faculty faculty) async {
-    setState(() => _isLoading = true);
     final reviewsMap = await FacultyReviewStorage.loadAllReviews();
     final reviews = reviewsMap[faculty.email.trim()] ?? [];
-    
-    if (mounted) {
-      setState(() => _isLoading = false);
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (context) {
-          return FacultyDetailsSheet(
-            faculty: faculty,
-            reviews: reviews,
-            onReviewSubmitted: (_) {}, // Read-only trigger wrapper
-          );
-        },
-      );
-    }
+    if (!mounted) return;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => FacultyDetailsSheet(
+        faculty: faculty,
+        reviews: reviews,
+        onReviewSubmitted: (_) {},
+      ),
+    );
   }
 
-  /// Checks if teacher is currently taking a class based on current time & day
-  TimetableDayEvent? _getBusyClass() {
-    final now = DateTime.now();
-    final todayName = _getWeekdayName(now.weekday);
+  /// Minutes since midnight for "h:mm"; afternoon hours 1-7 are read as PM, as the timetable does.
+  static int? _clockMinutes(String raw) {
+    final parts = raw.trim().split(':');
+    if (parts.length != 2) return null;
+    var h = int.tryParse(parts[0].trim());
+    final m = int.tryParse(parts[1].replaceAll(RegExp(r'\D'), ''));
+    if (h == null || m == null) return null;
+    if (h >= 1 && h <= 7) h += 12;
+    return h * 60 + m;
+  }
 
-    final todayClasses = _teacherSchedule
-        .where((e) => e.day.trim().toLowerCase() == todayName.toLowerCase())
-        .toList();
+  static (int, int)? _range(String time) {
+    final parts = time.split('-');
+    if (parts.length != 2) return null;
+    final s = _clockMinutes(parts[0]);
+    final e = _clockMinutes(parts[1]);
+    return (s == null || e == null) ? null : (s, e);
+  }
 
-    for (final c in todayClasses) {
-      if (_isClassCurrentlyActive(c.time)) {
-        return c;
-      }
-    }
-    return null;
+  static String _clock(int minutes) {
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    final h12 = h == 0 ? 12 : (h > 12 ? h - 12 : h);
+    return '$h12:${m.toString().padLeft(2, '0')} ${h >= 12 ? 'PM' : 'AM'}';
   }
 
   bool _isClassCurrentlyActive(String timeStr) {
-    try {
-      final now = DateTime.now();
-      final parts = timeStr.split('-');
-      if (parts.length != 2) return false;
-
-      final startParts = parts[0].trim().split(':');
-      final endParts = parts[1].trim().split(':');
-
-      if (startParts.length != 2 || endParts.length != 2) return false;
-
-      var startHour = int.parse(startParts[0]);
-      final startMin = int.parse(startParts[1]);
-      var endHour = int.parse(endParts[0]);
-      final endMin = int.parse(endParts[1]);
-
-      // Normalize 12-hour afternoon slots (01:00 to 07:00) to 24-hour clock (13 to 19)
-      if (startHour >= 1 && startHour <= 7) {
-        startHour += 12;
-      }
-      if (endHour >= 1 && endHour <= 7) {
-        endHour += 12;
-      }
-
-      final start = DateTime(now.year, now.month, now.day, startHour, startMin);
-      final end = DateTime(now.year, now.month, now.day, endHour, endMin);
-
-      return now.isAfter(start) && now.isBefore(end);
-    } catch (_) {
-      return false;
-    }
+    final r = _range(timeStr);
+    if (r == null) return false;
+    final now = DateTime.now();
+    final mins = now.hour * 60 + now.minute;
+    return mins >= r.$1 && mins < r.$2;
   }
 
   String _getWeekdayName(int weekday) {
-    const names = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday'
-    ];
-    if (weekday >= 1 && weekday <= 7) {
-      return names[weekday - 1];
-    }
-    return 'Monday';
+    const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    return (weekday >= 1 && weekday <= 7) ? names[weekday - 1] : 'Monday';
+  }
+
+  /// Lower-cased timetable names of teachers who are in a class right now.
+  Set<String> _busyNow() {
+    final today = _getWeekdayName(DateTime.now().weekday).toLowerCase();
+    return {
+      for (final e in _allEvents)
+        if (e.day.trim().toLowerCase() == today && _isClassCurrentlyActive(e.time)) e.teacher.trim().toLowerCase(),
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final Color inkColor = isDark ? const Color(0xFFF1F5F9) : _ink;
-    final Color bgColor = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
-    final Color cardBgColor = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final Color borderColor = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final t = Tones.of(context);
+    final inDetail = _selectedTeacher != null;
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: bgColor,
-        foregroundColor: inkColor,
-        title: const Text(
-          'Faculty Tracker',
-          style: TextStyle(fontWeight: FontWeight.bold),
+    return PopScope(
+      canPop: !inDetail,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && inDetail) {
+          setState(() {
+            _selectedTeacher = null;
+            _teacherSchedule = [];
+          });
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          titleSpacing: 4,
+          title: Text(
+            inDetail ? 'Teacher' : 'Find a teacher',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: t.ink),
+          ),
         ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () {
-            if (_selectedTeacher != null) {
-              setState(() {
-                _selectedTeacher = null;
-                _teacherSchedule = [];
-              });
-            } else {
-              Navigator.pop(context);
-            }
-          },
-        ),
+        body: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : _timetableNotConfigured
+                ? _buildNotConfiguredState(t)
+                : inDetail
+                    ? _buildTeacherDetailView(t)
+                    : _buildTeacherSearchView(t),
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _timetableNotConfigured
-              ? _buildNotConfiguredState(isDark, cardBgColor, borderColor, inkColor)
-              : _selectedTeacher != null
-                  ? _buildTeacherDetailView(isDark, cardBgColor, borderColor, inkColor)
-                  : _buildTeacherSearchView(isDark, cardBgColor, borderColor, inkColor),
     );
   }
 
-  Widget _buildNotConfiguredState(bool isDark, Color cardBg, Color borderCol, Color ink) {
+  Widget _buildNotConfiguredState(Tones t) {
     return Center(
-      child: Container(
-        margin: const EdgeInsets.all(24),
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: borderCol),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.calendar_month_outlined, size: 64, color: Colors.amber),
+            Icon(Icons.person_search_outlined, size: 40, color: t.muted),
             const SizedBox(height: 16),
+            Text('Load your campus timetable first', textAlign: TextAlign.center, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: t.ink)),
+            const SizedBox(height: 6),
             Text(
-              'No Timetable Found',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Please upload and configure your campus timetable Excel sheet under the Timetable Generator utility tab first.',
+              "Upload it from More, then Weekly timetable. Teachers' schedules are read from it.",
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: _muted, height: 1.4),
+              style: TextStyle(fontSize: 13, color: t.muted, height: 1.5),
             ),
           ],
         ),
@@ -376,388 +324,357 @@ class _FacultyTimetableScreenState extends State<FacultyTimetableScreen> {
     );
   }
 
-  Widget _buildTeacherSearchView(bool isDark, Color cardBg, Color borderCol, Color ink) {
-    return Column(
-      children: [
-        // Search Input
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-          child: Container(
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: borderCol),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                Icon(Icons.search, color: _muted, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: const InputDecoration(
-                      hintText: 'Search professors...',
-                      border: InputBorder.none,
-                      hintStyle: TextStyle(fontSize: 14, color: Colors.grey),
-                    ),
-                    style: TextStyle(fontSize: 14, color: ink),
-                  ),
-                ),
-                if (_searchController.text.isNotEmpty)
-                  GestureDetector(
-                    onTap: () => _searchController.clear(),
-                    child: Icon(Icons.clear, color: _muted, size: 18),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        // List results
-        Expanded(
-          child: _filteredTeachers.isEmpty
-              ? Center(
-                  child: Text(
-                    'No professors found.',
-                    style: TextStyle(color: _muted, fontSize: 13),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  itemCount: _filteredTeachers.length,
-                  itemBuilder: (context, index) {
-                    final item = _filteredTeachers[index];
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: borderCol),
-                      ),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: _accent.withOpacity(0.08),
-                          child: Text(
-                            item.displayName[0].toUpperCase(),
-                            style: const TextStyle(color: _accent, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        title: Text(
-                          item.displayName,
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: ink),
-                        ),
-                        subtitle: item.faculty != null
-                            ? Text(
-                                '${item.faculty!.designation} • ${item.faculty!.department}',
-                                style: const TextStyle(fontSize: 11, color: Colors.grey),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              )
-                            : const Text(
-                                'Campus Directory Info Unavailable',
-                                style: TextStyle(fontSize: 11, color: Colors.grey),
-                              ),
-                        trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-                        onTap: () => _selectTeacher(item),
-                      ),
-                    );
-                  },
-                ),
-        ),
-      ],
+  Widget _initialsAvatar(Tones t, String name, double size) {
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: t.fill, shape: BoxShape.circle),
+      child: Text(name.isNotEmpty ? name[0].toUpperCase() : '?', style: TextStyle(fontSize: size * 0.38, color: t.muted)),
     );
   }
 
-  Widget _buildTeacherDetailView(bool isDark, Color cardBg, Color borderCol, Color ink) {
-    final teacher = _selectedTeacher!;
-    final faculty = teacher.faculty;
-    final busyClass = _getBusyClass();
-    final todayName = _getWeekdayName(DateTime.now().weekday);
-
-    // Group teacher events by Day of the week
-    final daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    final scheduleMap = <String, List<TimetableDayEvent>>{};
-    for (final day in daysOfWeek) {
-      scheduleMap[day] = _teacherSchedule
-          .where((e) => e.day.trim().toLowerCase() == day.toLowerCase())
-          .toList()
-        ..sort((a, b) => a.time.compareTo(b.time));
-    }
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Teacher Header profile Card
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: borderCol),
-            ),
+  Widget _buildTeacherSearchView(Tones t) {
+    final busy = _busyNow();
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+          sliver: SliverToBoxAdapter(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Avatar representation
-                faculty != null
-                    ? FacultyAvatar(
-                        faculty: faculty,
-                        size: 80,
-                      )
-                    : CircleAvatar(
-                        radius: 40,
-                        backgroundColor: _accent.withOpacity(0.08),
-                        child: Text(
-                          teacher.displayName[0].toUpperCase(),
-                          style: const TextStyle(color: _accent, fontSize: 32, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                const SizedBox(height: 16),
-                Text(
-                  teacher.displayName,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: ink),
-                ),
-                if (faculty != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    faculty.designation,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: _muted),
-                  ),
-                  Text(
-                    faculty.department,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
-                  const SizedBox(height: 16),
-                  const Divider(height: 1),
-                  const SizedBox(height: 16),
-                  
-                  // Contact details click actions
-                  GestureDetector(
-                    onTap: () => _launchEmail(faculty.email.trim()),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.email_outlined, size: 18, color: _accent),
-                        const SizedBox(width: 8),
-                        Text(
-                          faculty.email.trim(),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: _accent,
-                            fontWeight: FontWeight.w600,
-                            decoration: TextDecoration.underline,
+                Text('See where a teacher is and when they teach.', style: TextStyle(fontSize: 13, color: t.muted)),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _searchController,
+                  style: TextStyle(fontSize: 14, color: t.ink),
+                  decoration: InputDecoration(
+                    hintText: 'Search by name or email',
+                    prefixIcon: Icon(Icons.search_rounded, size: 20, color: t.muted),
+                    suffixIcon: _searchController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            icon: Icon(Icons.close_rounded, size: 18, color: t.muted),
+                            onPressed: _searchController.clear,
                           ),
-                        ),
-                      ],
-                    ),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
                   ),
-                  const SizedBox(height: 16),
-                  ElevatedButton.icon(
-                    onPressed: () => _showFacultyReviews(faculty),
-                    icon: const Icon(Icons.reviews_rounded, size: 18),
-                    label: const Text('View Faculty Reviews'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _accent,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                ] else ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    'Campus Directory profile details not linked.',
-                    style: TextStyle(fontSize: 12, color: _muted),
-                  ),
-                ]
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  '${_filteredTeachers.length} ${_filteredTeachers.length == 1 ? 'teacher' : 'teachers'}, ${busy.length} in class now',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: t.muted),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
-
-          // Real-time Class Status Card (Shown only if busy)
-          if (busyClass != null) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFFEE2E2)),
-              ),
-              child: Row(
+        ),
+        if (_filteredTeachers.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
                 children: [
-                  const Icon(Icons.cancel_rounded, color: Color(0xFFEF4444), size: 24),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'CURRENT STATUS: IN CLASS',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFFEF4444),
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${busyClass.course} (${busyClass.section})',
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF991B1B),
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '📍 ${busyClass.room}  •  🕒 ${busyClass.time}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF7F1D1D),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  Icon(Icons.person_search_outlined, size: 32, color: t.muted),
+                  const SizedBox(height: 10),
+                  Text('No teachers match', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
                 ],
               ),
             ),
-            const SizedBox(height: 20),
-          ],
-
-          // Weekly timetable list
-          Text(
-            'WEEKLY SCHEDULE',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: _muted,
-              letterSpacing: 0.8,
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Days Loop
-          ...daysOfWeek.map((day) {
-            final events = scheduleMap[day] ?? [];
-            if (events.isEmpty) return const SizedBox.shrink();
-
-            final isToday = day.toLowerCase() == todayName.toLowerCase();
-
-            return Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isToday ? _accent : borderCol,
-                  width: isToday ? 2 : 1,
-                ),
-              ),
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Day title
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        day.toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: isToday ? _accent : ink,
-                        ),
-                      ),
-                      if (isToday)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: _accent.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            'TODAY',
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                              color: _accent,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  // Class list
-                  ...events.map((e) {
-                    final isCurrentlyActive = isToday && _isClassCurrentlyActive(e.time);
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+            sliver: DecoratedSliver(
+              decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(22)),
+              sliver: SliverList.separated(
+                itemCount: _filteredTeachers.length,
+                separatorBuilder: (_, _) => Divider(height: 1, color: t.border, indent: 68),
+                itemBuilder: (context, index) {
+                  final item = _filteredTeachers[index];
+                  final inClass = busy.contains(item.timetableName.trim().toLowerCase());
+                  final sub = item.faculty == null
+                      ? 'Not in the faculty directory'
+                      : [item.faculty!.designation, item.faculty!.department].where((s) => s.trim().isNotEmpty).join(', ');
+                  return InkWell(
+                    onTap: () => _selectTeacher(item),
+                    borderRadius: BorderRadius.vertical(
+                      top: index == 0 ? const Radius.circular(22) : Radius.zero,
+                      bottom: index == _filteredTeachers.length - 1 ? const Radius.circular(22) : Radius.zero,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
                       child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            width: 80,
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: isCurrentlyActive
-                                  ? const Color(0xFFFEF2F2)
-                                  : isDark
-                                      ? const Color(0xFF0F172A)
-                                      : const Color(0xFFF1F5F9),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              e.time,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: isCurrentlyActive ? const Color(0xFFEF4444) : ink,
-                              ),
-                            ),
-                          ),
+                          item.faculty != null
+                              ? FacultyAvatar(faculty: item.faculty!, size: 40)
+                              : _initialsAvatar(t, item.displayName, 40),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  e.course,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                    color: ink,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '📍 ${e.room}  •  Section: ${e.section}',
-                                  style: const TextStyle(fontSize: 11, color: Colors.grey),
-                                ),
+                                Text(item.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
+                                Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: t.muted)),
                               ],
                             ),
                           ),
+                          if (inClass)
+                            Container(
+                              margin: const EdgeInsets.only(left: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                              decoration: BoxDecoration(color: t.accentSoft, borderRadius: BorderRadius.circular(999)),
+                              child: Text('In class', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: t.accent)),
+                            ),
+                          const SizedBox(width: 4),
+                          Icon(Icons.chevron_right_rounded, size: 20, color: t.faint),
                         ],
                       ),
-                    );
-                  }).toList(),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildStatusCard(Tones t, String todayName) {
+    final now = DateTime.now();
+    final mins = now.hour * 60 + now.minute;
+    final today = _teacherSchedule.where((e) => e.day.trim().toLowerCase() == todayName.toLowerCase()).toList();
+
+    TimetableDayEvent? current;
+    TimetableDayEvent? next;
+    int? nextStart;
+    for (final e in today) {
+      final r = _range(e.time);
+      if (r == null) continue;
+      if (mins >= r.$1 && mins < r.$2) current = e;
+      if (r.$1 > mins && (nextStart == null || r.$1 < nextStart)) {
+        nextStart = r.$1;
+        next = e;
+      }
+    }
+
+    if (current != null) {
+      const fg = HeroCard.fg;
+      final end = _range(current.time)!.$2;
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(color: HeroCard.fill(Theme.of(context).brightness == Brightness.dark), borderRadius: BorderRadius.circular(26)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('In class until ${_clock(end)}', style: TextStyle(fontSize: 13, color: fg.withValues(alpha: 0.72))),
+            const SizedBox(height: 6),
+            Text(current.course, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.5, height: 1.2, color: fg)),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 24,
+              runSpacing: 8,
+              children: [
+                for (final (label, value) in [
+                  ('Room', current.room.isNotEmpty ? current.room : 'TBA'),
+                  if (current.section.isNotEmpty) ('Section', current.section),
+                ])
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.72))),
+                      const SizedBox(height: 2),
+                      Text(value, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: fg)),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    final String detail = next != null
+        ? 'Next class at ${_clock(nextStart!)}: ${next.course}${next.room.isNotEmpty ? ' in ${next.room}' : ''}'
+        : (today.isEmpty ? 'No classes today' : 'No more classes today');
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(22)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            margin: const EdgeInsets.only(top: 6),
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: t.success, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Not teaching right now', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
+                const SizedBox(height: 2),
+                Text(detail, style: TextStyle(fontSize: 13, color: t.muted, height: 1.4)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTeacherDetailView(Tones t) {
+    final teacher = _selectedTeacher!;
+    final faculty = teacher.faculty;
+    final todayName = _getWeekdayName(DateTime.now().weekday);
+
+    const daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    final byDay = <String, List<TimetableDayEvent>>{
+      for (final day in daysOfWeek)
+        day: _teacherSchedule.where((e) => e.day.trim().toLowerCase() == day.toLowerCase()).toList()
+          ..sort((a, b) => (_range(a.time)?.$1 ?? 0).compareTo(_range(b.time)?.$1 ?? 0)),
+    }..removeWhere((_, events) => events.isEmpty);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+      children: [
+        Row(
+          children: [
+            faculty != null ? FacultyAvatar(faculty: faculty, size: 56) : _initialsAvatar(t, teacher.displayName, 56),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(teacher.displayName, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4, color: t.ink)),
+                  if (faculty != null) ...[
+                    Text(faculty.designation, style: TextStyle(fontSize: 13, color: t.muted)),
+                    if (faculty.department.isNotEmpty) Text(faculty.department, style: TextStyle(fontSize: 12, color: t.faint)),
+                  ] else
+                    Text('Not in the faculty directory', style: TextStyle(fontSize: 13, color: t.muted)),
                 ],
               ),
-            );
-          }).toList(),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        _buildStatusCard(t, todayName),
+        if (faculty != null) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              if (faculty.email.trim().isNotEmpty) ...[
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => _launchEmail(faculty.email.trim()),
+                    icon: const Icon(Icons.mail_outline_rounded, size: 18),
+                    label: const Text('Email'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _showFacultyReviews(faculty),
+                  icon: const Icon(Icons.star_outline_rounded, size: 18),
+                  label: const Text('Reviews'),
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 28),
+        Text('This week', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.4, color: t.ink)),
+        const SizedBox(height: 12),
+        if (byDay.isEmpty)
+          Text('No classes found for this teacher.', style: TextStyle(fontSize: 13, color: t.muted))
+        else
+          for (final entry in byDay.entries) ...[
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              child: Row(
+                children: [
+                  Text(entry.key, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: t.muted)),
+                  if (entry.key == todayName) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                      decoration: BoxDecoration(color: t.accentSoft, borderRadius: BorderRadius.circular(999)),
+                      child: Text('Today', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: t.accent)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Container(
+              decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(22)),
+              child: Column(
+                children: [
+                  for (var i = 0; i < entry.value.length; i++) ...[
+                    if (i > 0) Divider(height: 1, color: t.border, indent: 84),
+                    _classRow(t, entry.value[i], entry.key == todayName && _isClassCurrentlyActive(entry.value[i].time)),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+      ],
+    );
+  }
+
+  Widget _classRow(Tones t, TimetableDayEvent e, bool now) {
+    final r = _range(e.time);
+    final details = [
+      e.room.isNotEmpty ? e.room : 'Room TBA',
+      if (e.section.isNotEmpty) e.section,
+    ].join('   ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 52,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(r != null ? _clock(r.$1).replaceAll(RegExp(r' [AP]M'), '') : e.time, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: t.ink)),
+                if (r != null) Text(_clock(r.$2).replaceAll(RegExp(r' [AP]M'), ''), style: TextStyle(fontSize: 12, color: t.muted)),
+              ],
+            ),
+          ),
+          Container(
+            width: 2,
+            height: 36,
+            margin: const EdgeInsets.only(right: 14),
+            decoration: BoxDecoration(color: now ? t.accent : t.border, borderRadius: BorderRadius.circular(1)),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(e.course, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, height: 1.25, color: t.ink)),
+                const SizedBox(height: 2),
+                Text(details, style: TextStyle(fontSize: 12, color: t.muted)),
+              ],
+            ),
+          ),
+          if (now)
+            Container(
+              margin: const EdgeInsets.only(left: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(color: t.accentSoft, borderRadius: BorderRadius.circular(999)),
+              child: Text('Now', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: t.accent)),
+            ),
         ],
       ),
     );

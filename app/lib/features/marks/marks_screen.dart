@@ -6,6 +6,11 @@ import '../../models/marks_changelog.dart';
 import '../../services/marks_storage.dart';
 import '../../services/marks_changelog_storage.dart';
 import '../../utils/grading_utils.dart';
+import '../../services/semester_selection.dart';
+import 'package:app/theme/app_palette.dart';
+import 'package:app/widgets/threshold_bar.dart';
+import 'package:app/widgets/hero_card.dart';
+import 'package:app/widgets/page_header.dart';
 
 class MarksScreen extends StatefulWidget {
   const MarksScreen({super.key});
@@ -17,50 +22,57 @@ class MarksScreen extends StatefulWidget {
 class MarksScreenState extends State<MarksScreen> {
   MarksSnapshot? _snapshot;
   bool _isLoading = true;
-  int? _expandedCourseIndex;
-  int? _expandedSectionIndex;
   List<String> _highlightedCourses = [];
   bool _showPlanner = false;
   Map<String, String> _targetGrades = {};
   Map<String, String> _gradingSchemes = {};
   Map<String, int> _courseMcas = {};
 
-  static const Color _accent = Color(0xFF2563EB); // Royal Blue
-  Color get _ink => Theme.of(context).brightness == Brightness.dark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-  Color get _muted => Theme.of(context).brightness == Brightness.dark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
+  static Color get _accent => AppPalette.accentNow; // Royal Blue
+  Color get _ink => Theme.of(context).brightness == Brightness.dark ? AppPalette.dText : AppPalette.ink;
+  Color get _muted => Theme.of(context).brightness == Brightness.dark ? AppPalette.dMuted : AppPalette.muted;
 
   @override
   void initState() {
     super.initState();
     _loadMarks();
+    SemesterSelection.code.addListener(_loadMarks);
+  }
+
+  @override
+  void dispose() {
+    SemesterSelection.code.removeListener(_loadMarks);
+    super.dispose();
   }
 
   Future<void> reload() => _loadMarks();
 
   Future<void> _loadMarks() async {
-    final snapshot = await MarksStorage.load();
     final prefs = await SharedPreferences.getInstance();
+    final selectedSemester = prefs.getString('flex_selected_sync_semester');
+    MarksSnapshot? snapshot = await MarksStorage.load(selectedSemester);
+    if (snapshot == null || snapshot.courses.isEmpty) {
+      snapshot = MarksSnapshot.mockData();
+    }
     final highlights = prefs.getStringList('flex_highlighted_courses') ?? [];
 
     final targetGrades = <String, String>{};
     final gradingSchemes = <String, String>{};
     final courseMcas = <String, int>{};
 
-    if (snapshot != null) {
-      for (final course in snapshot.courses) {
-        final code = course.courseCode.isNotEmpty ? course.courseCode : course.paneId;
-        targetGrades[code] = prefs.getString('flex_target_grade_$code') ?? 'A';
-        gradingSchemes[code] = prefs.getString('flex_grading_scheme_$code') ?? 'absolute';
+    for (final course in snapshot.courses) {
+      final code = course.courseCode.isNotEmpty ? course.courseCode : course.paneId;
+      targetGrades[code] = prefs.getString('flex_target_grade_$code') ?? 'A';
+      gradingSchemes[code] = prefs.getString('flex_grading_scheme_$code') ?? 'absolute';
 
-        final scores = course.weightedScore;
-        final totalWeight = scores['totalWeight'] ?? 0.0;
-        final average = scores['average'] ?? 0.0;
-        int autoPredictedMca = 60;
-        if (totalWeight > 0) {
-          autoPredictedMca = ((average / totalWeight) * 100).round().clamp(30, 91);
-        }
-        courseMcas[code] = prefs.getInt('flex_grading_mca_$code') ?? autoPredictedMca;
+      final scores = course.weightedScore;
+      final totalWeight = scores['totalWeight'] ?? 0.0;
+      final average = scores['average'] ?? 0.0;
+      int autoPredictedMca = 60;
+      if (totalWeight > 0) {
+        autoPredictedMca = ((average / totalWeight) * 100).round().clamp(30, 91);
       }
+      courseMcas[code] = prefs.getInt('flex_grading_mca_$code') ?? autoPredictedMca;
     }
 
     if (!mounted) {
@@ -74,45 +86,23 @@ class MarksScreenState extends State<MarksScreen> {
       _gradingSchemes = gradingSchemes;
       _courseMcas = courseMcas;
       _isLoading = false;
-      if (_expandedCourseIndex != null &&
-          (_snapshot?.courses.length ?? 0) <= _expandedCourseIndex!) {
-        _expandedCourseIndex = null;
-        _expandedSectionIndex = null;
-      }
     });
     MarksStorage.highlightedCoursesNotifier.value = highlights;
   }
 
-  void _toggleCourse(int index) async {
-    final course = _snapshot?.courses[index];
-    if (course != null && _highlightedCourses.contains(course.displayTitle)) {
-      setState(() {
-        _highlightedCourses.remove(course.displayTitle);
-      });
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList('flex_highlighted_courses', _highlightedCourses);
-      MarksStorage.highlightedCoursesNotifier.value = List.from(_highlightedCourses);
-    }
-
-    setState(() {
-      if (_expandedCourseIndex == index) {
-        _expandedCourseIndex = null;
-        _expandedSectionIndex = null;
-      } else {
-        _expandedCourseIndex = index;
-        _expandedSectionIndex = null;
-      }
-    });
-  }
-
-  void _toggleSection(int index) {
-    setState(() {
-      _expandedSectionIndex = _expandedSectionIndex == index ? null : index;
-    });
+  /// Opens the subject's own marks page; seeing it clears its "New" tag.
+  Future<void> _openCourse(MarksCourse course) async {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => _CourseMarksScreen(course: course)));
+    if (!_highlightedCourses.contains(course.displayTitle)) return;
+    setState(() => _highlightedCourses.remove(course.displayTitle));
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('flex_highlighted_courses', _highlightedCourses);
+    MarksStorage.highlightedCoursesNotifier.value = List.from(_highlightedCourses);
   }
 
   @override
   Widget build(BuildContext context) {
+    final hasData = _snapshot != null && _snapshot!.courses.isNotEmpty;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -122,35 +112,24 @@ class MarksScreenState extends State<MarksScreen> {
             : RefreshIndicator(
                 onRefresh: _loadMarks,
                 color: _accent,
-                child: _snapshot == null || _snapshot!.courses.isEmpty
-                    ? ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-                        children: const [
-                          SizedBox(height: 80),
-                          _EmptyMarksState(),
-                        ],
-                      )
-                    : SingleChildScrollView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildAcademicMarksHeader(context),
-                            const SizedBox(height: 48),
-                            _buildTitleSection(context),
-                            const SizedBox(height: 36),
-                            _buildStatsSection(context),
-                            const SizedBox(height: 48),
-                            _buildTabControls(context),
-                            const SizedBox(height: 24),
-                            _showPlanner
-                                ? _buildGradePlanner(context)
-                                : _buildCoursesList(context),
-                          ],
-                        ),
-                      ),
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+                  children: [
+                    _buildAcademicMarksHeader(context),
+                    if (!hasData) ...[
+                      const SizedBox(height: 96),
+                      const _EmptyMarksState(),
+                    ] else ...[
+                      const SizedBox(height: 28),
+                      _buildStatsSection(context),
+                      const SizedBox(height: 28),
+                      _buildTabControls(context),
+                      const SizedBox(height: 16),
+                      _showPlanner ? _buildGradePlanner(context) : _buildCoursesList(context),
+                    ],
+                  ],
+                ),
               ),
       ),
     );
@@ -182,94 +161,47 @@ class MarksScreenState extends State<MarksScreen> {
 
   Widget _buildTabControls(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-          width: 1,
+
+    Widget segment(String label, bool selected, VoidCallback onTap) {
+      return Expanded(
+        child: Semantics(
+          selected: selected,
+          button: true,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              decoration: BoxDecoration(
+                color: selected ? AppPalette.accent(isDark) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: selected ? AppPalette.onAccent(isDark) : _muted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
         ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: isDark ? AppPalette.dSurface : AppPalette.lSurface,
+        borderRadius: BorderRadius.circular(14),
       ),
-      padding: const EdgeInsets.all(4),
       child: Row(
         children: [
-          Expanded(
-            child: InkWell(
-              onTap: () {
-                setState(() {
-                  _showPlanner = false;
-                });
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: !_showPlanner
-                      ? (isDark ? const Color(0xFF334155) : Colors.white)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
-                  boxShadow: !_showPlanner
-                      ? [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  'Evaluations',
-                  style: TextStyle(
-                    color: !_showPlanner
-                        ? (isDark ? Colors.white : _ink)
-                        : _muted,
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: InkWell(
-              onTap: () {
-                setState(() {
-                  _showPlanner = true;
-                });
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: _showPlanner
-                      ? (isDark ? const Color(0xFF334155) : Colors.white)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
-                  boxShadow: _showPlanner
-                      ? [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  'Grade Planner',
-                  style: TextStyle(
-                    color: _showPlanner
-                        ? (isDark ? Colors.white : _ink)
-                        : _muted,
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          segment('Your marks', !_showPlanner, () => setState(() => _showPlanner = false)),
+          segment('Needed in the final', _showPlanner, () => setState(() => _showPlanner = true)),
         ],
       ),
     );
@@ -290,10 +222,9 @@ class MarksScreenState extends State<MarksScreen> {
   Widget _buildPlannerCard(MarksCourse course) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final Color cardBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
-    final Color cardBorder = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
-    final Color dropdownBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-    final Color dropdownBorder = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final Color cardBg = isDark ? AppPalette.dSurface : AppPalette.surface;
+    final Color cardBorder = isDark ? AppPalette.dBorder : AppPalette.border;
+    final Color dropdownBg = isDark ? AppPalette.dBg : AppPalette.fill;
 
     final code = course.courseCode.isNotEmpty ? course.courseCode : course.paneId;
     final targetGrade = _targetGrades[code] ?? 'A';
@@ -325,8 +256,7 @@ class MarksScreenState extends State<MarksScreen> {
       width: double.infinity,
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: cardBorder, width: 1),
+        borderRadius: BorderRadius.circular(22),
       ),
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -344,7 +274,7 @@ class MarksScreenState extends State<MarksScreen> {
                       style: TextStyle(
                         color: _ink,
                         fontSize: 16,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     if (course.subtitle != null) ...[
@@ -369,19 +299,19 @@ class MarksScreenState extends State<MarksScreen> {
                 children: [
                   Text(
                     '${obtained.toStringAsFixed(1)} / ${totalWeight.toStringAsFixed(1)}%',
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _accent,
                       fontSize: 14,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'OBTAINED SO FAR',
+                    'Obtained so far',
                     style: TextStyle(
                       color: _muted,
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
@@ -398,22 +328,21 @@ class MarksScreenState extends State<MarksScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'GRADING CRITERIA',
-                      style: TextStyle(color: _muted, fontSize: 10, fontWeight: FontWeight.bold),
+                      'Grading',
+                      style: TextStyle(color: _muted, fontSize: 12),
                     ),
                     const SizedBox(height: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: BoxDecoration(
                         color: dropdownBg,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: dropdownBorder),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String>(
                           value: scheme,
                           isExpanded: true,
-                          style: TextStyle(color: _ink, fontSize: 13, fontWeight: FontWeight.w600),
+                          style: TextStyle(fontFamily: 'Manrope', color: _ink, fontSize: 13, fontWeight: FontWeight.w600),
                           dropdownColor: dropdownBg,
                           items: const [
                             DropdownMenuItem(value: 'absolute', child: Text('Absolute')),
@@ -437,22 +366,21 @@ class MarksScreenState extends State<MarksScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'MEAN CLASS AVG (MCA)',
-                        style: TextStyle(color: _muted, fontSize: 10, fontWeight: FontWeight.bold),
+                        'Mean class avg (MCA)',
+                        style: TextStyle(color: _muted, fontSize: 12),
                       ),
                       const SizedBox(height: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         decoration: BoxDecoration(
                           color: dropdownBg,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: dropdownBorder),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: DropdownButtonHideUnderline(
                           child: DropdownButton<int>(
                             value: mca,
                             isExpanded: true,
-                            style: TextStyle(color: _ink, fontSize: 13, fontWeight: FontWeight.w600),
+                            style: TextStyle(fontFamily: 'Manrope', color: _ink, fontSize: 13, fontWeight: FontWeight.w600),
                             dropdownColor: dropdownBg,
                             items: List.generate(62, (idx) {
                               final val = 30 + idx;
@@ -483,22 +411,21 @@ class MarksScreenState extends State<MarksScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'TARGET GRADE',
-                      style: TextStyle(color: _muted, fontSize: 10, fontWeight: FontWeight.bold),
+                      'Target grade',
+                      style: TextStyle(color: _muted, fontSize: 12),
                     ),
                     const SizedBox(height: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: BoxDecoration(
                         color: dropdownBg,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: dropdownBorder),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String>(
                           value: targetGrade,
                           isExpanded: true,
-                          style: TextStyle(color: _ink, fontSize: 13, fontWeight: FontWeight.w600),
+                          style: TextStyle(fontFamily: 'Manrope', color: _ink, fontSize: 13, fontWeight: FontWeight.w600),
                           dropdownColor: dropdownBg,
                           items: const [
                             'A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D'
@@ -520,8 +447,8 @@ class MarksScreenState extends State<MarksScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'REQUIRED IN FINALS',
-                      style: TextStyle(color: _muted, fontSize: 10, fontWeight: FontWeight.bold),
+                      'Needed in the final',
+                      style: TextStyle(color: _muted, fontSize: 12),
                     ),
                     const SizedBox(height: 6),
                     Container(
@@ -529,13 +456,13 @@ class MarksScreenState extends State<MarksScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                       decoration: BoxDecoration(
                         color: remainingWeight <= 0
-                            ? (isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9))
+                            ? (isDark ? AppPalette.dBorder : AppPalette.fill)
                             : (requiredPercentage <= 0
-                                ? (isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5))
+                                ? (isDark ? AppPalette.dSuccessSoft : AppPalette.successSoft)
                                 : (requiredPercentage > 100
-                                    ? (isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2))
-                                    : (isDark ? const Color(0xFF1E3A8A) : const Color(0xFFEFF6FF)))),
-                        borderRadius: BorderRadius.circular(8),
+                                    ? (isDark ? AppPalette.dDangerSoft : AppPalette.dangerSoft)
+                                    : (isDark ? AppPalette.dAccentSoft : AppPalette.accentSoft))),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       alignment: Alignment.center,
                       child: Text(
@@ -548,14 +475,14 @@ class MarksScreenState extends State<MarksScreen> {
                                     : '${requiredPercentage.toStringAsFixed(1)}%')),
                         style: TextStyle(
                           color: remainingWeight <= 0
-                              ? (isDark ? const Color(0xFF94A3B8) : Colors.grey[600])
+                              ? (isDark ? AppPalette.dMuted : AppPalette.muted)
                               : (requiredPercentage <= 0
-                                  ? (isDark ? const Color(0xFF34D399) : const Color(0xFF065F46))
+                                  ? (isDark ? AppPalette.dSuccess : AppPalette.successDeep)
                                   : (requiredPercentage > 100
-                                      ? (isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B))
-                                      : (isDark ? const Color(0xFF60A5FA) : _accent))),
+                                      ? (isDark ? AppPalette.dDanger : AppPalette.dangerDeep)
+                                      : (isDark ? Theme.of(context).colorScheme.primary : _accent))),
                           fontSize: 14,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -567,9 +494,9 @@ class MarksScreenState extends State<MarksScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              _buildGradeBadge('MAX GRADE', maxGrade),
+              _buildGradeBadge('Best possible', maxGrade),
               const SizedBox(width: 8),
-              _buildGradeBadge('PREDICTED', predictedGrade),
+              _buildGradeBadge('Predicted', predictedGrade),
             ],
           ),
         ],
@@ -579,25 +506,25 @@ class MarksScreenState extends State<MarksScreen> {
 
   Widget _buildGradeBadge(String label, String grade) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    Color badgeColor = isDark ? const Color(0xFF334155) : Colors.grey[100]!;
-    Color textColor = isDark ? const Color(0xFF94A3B8) : Colors.grey[700]!;
+    Color badgeColor = isDark ? AppPalette.dBorder : AppPalette.border;
+    Color textColor = isDark ? AppPalette.dMuted : AppPalette.muted;
 
     if (grade != '—' && grade != 'Invalid') {
       if (grade.startsWith('A')) {
-        badgeColor = isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5);
-        textColor = isDark ? const Color(0xFF34D399) : const Color(0xFF065F46);
+        badgeColor = isDark ? AppPalette.dSuccessSoft : AppPalette.successSoft;
+        textColor = isDark ? AppPalette.dSuccess : AppPalette.successDeep;
       } else if (grade.startsWith('B')) {
-        badgeColor = isDark ? const Color(0xFF1E3A8A) : const Color(0xFFDBEAFE);
-        textColor = isDark ? const Color(0xFF60A5FA) : const Color(0xFF1E40AF);
+        badgeColor = isDark ? AppPalette.dAccentSoft : AppPalette.accentSoft;
+        textColor = isDark ? AppPalette.dAccent : AppPalette.accentDeep;
       } else if (grade.startsWith('C')) {
-        badgeColor = isDark ? const Color(0xFF312E81) : const Color(0xFFE0E7FF);
-        textColor = isDark ? const Color(0xFF818CF8) : const Color(0xFF3730A3);
+        badgeColor = isDark ? AppPalette.dAccentSoft : AppPalette.accentSoft;
+        textColor = isDark ? AppPalette.dAccent : AppPalette.accentDeep;
       } else if (grade.startsWith('D')) {
-        badgeColor = isDark ? const Color(0xFF78350F) : const Color(0xFFFEF3C7);
-        textColor = isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E);
+        badgeColor = isDark ? AppPalette.dWarningSoft : AppPalette.warningSoft;
+        textColor = isDark ? AppPalette.dWarning : AppPalette.warningDeep;
       } else {
-        badgeColor = isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2);
-        textColor = isDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B);
+        badgeColor = isDark ? AppPalette.dDangerSoft : AppPalette.dangerSoft;
+        textColor = isDark ? AppPalette.dDanger : AppPalette.dangerDeep;
       }
     }
 
@@ -606,7 +533,7 @@ class MarksScreenState extends State<MarksScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           color: badgeColor,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -615,9 +542,7 @@ class MarksScreenState extends State<MarksScreen> {
               label,
               style: TextStyle(
                 color: textColor.withValues(alpha: 0.8),
-                fontSize: 9,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
+                fontSize: 11,
               ),
             ),
             Text(
@@ -625,7 +550,7 @@ class MarksScreenState extends State<MarksScreen> {
               style: TextStyle(
                 color: textColor,
                 fontSize: 12,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
@@ -635,261 +560,90 @@ class MarksScreenState extends State<MarksScreen> {
   }
 
   Widget _buildAcademicMarksHeader(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF2563EB).withValues(alpha: 0.15) : const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFBFDBFE), width: 1),
-              ),
-              child: const Icon(
-                Icons.bookmark_outline_rounded,
-                color: _accent,
-                size: 16,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'Academic Marks',
-              style: TextStyle(
-                color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1E3A8A),
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-        IconButton(
-          tooltip: 'Marks Changelog',
-          icon: Icon(
-            Icons.history_rounded,
-            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-          ),
-          onPressed: () => _showChangelogBottomSheet(context),
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTitleSection(BuildContext context) {
-    final semesterName = _snapshot?.semester?.name ?? 'Semester';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Marks Evaluation',
-          style: TextStyle(
-            color: _ink,
-            fontSize: 36,
-            fontWeight: FontWeight.w400,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '${semesterName.toUpperCase()} SEMESTER',
-          style: const TextStyle(
-            color: Color(0xFFB45309),
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.5,
-          ),
-        ),
-      ],
+    return PageHeader(
+      title: 'Marks',
+      subtitle: _snapshot?.semester?.name.trim() ?? '',
+      trailing: CircleAction(
+        icon: Icons.history_rounded,
+        tooltip: 'Marks history',
+        onTap: () => _showChangelogBottomSheet(context),
+      ),
     );
   }
 
   Widget _buildStatsSection(BuildContext context) {
     final coursesCount = _snapshot?.courses.length ?? 0;
-    
+
     double studentSum = 0.0;
     double classSum = 0.0;
-    int evaluatedCoursesCount = 0;
-    
-    if (_snapshot != null) {
-      for (final course in _snapshot!.courses) {
-        final scores = course.weightedScore;
-        final totalWeight = scores['totalWeight'] ?? 0.0;
-        if (totalWeight > 0) {
-          final obtained = scores['obtained'] ?? 0.0;
-          final average = scores['average'] ?? 0.0;
-          studentSum += (obtained / totalWeight) * 100;
-          classSum += (average / totalWeight) * 100;
-          evaluatedCoursesCount++;
-        }
+    int evaluated = 0;
+    for (final course in _snapshot?.courses ?? const <MarksCourse>[]) {
+      final scores = course.weightedScore;
+      final totalWeight = scores['totalWeight'] ?? 0.0;
+      if (totalWeight > 0) {
+        studentSum += ((scores['obtained'] ?? 0.0) / totalWeight) * 100;
+        classSum += ((scores['average'] ?? 0.0) / totalWeight) * 100;
+        evaluated++;
       }
     }
+    final you = evaluated > 0 ? studentSum / evaluated : 0.0;
+    final cls = evaluated > 0 ? classSum / evaluated : 0.0;
+    final diff = you - cls;
 
-    final double averageEvaluation = evaluatedCoursesCount > 0
-        ? studentSum / evaluatedCoursesCount
-        : 0.0;
-    final double classAvgPct = evaluatedCoursesCount > 0
-        ? classSum / evaluatedCoursesCount
-        : 0.0;
+    final String comparison;
+    if (evaluated == 0) {
+      comparison = 'No marks uploaded yet';
+    } else if (diff.abs() < 0.5) {
+      comparison = 'Level with the class average';
+    } else {
+      comparison = '${diff.abs().toStringAsFixed(1)} points ${diff > 0 ? 'above' : 'below'} the class average, across $coursesCount ${coursesCount == 1 ? 'course' : 'courses'}';
+    }
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'SUBJECTS',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-              ),
+    return HeroCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('How am I doing?', style: TextStyle(color: HeroCard.sub, fontSize: 13)),
+          const SizedBox(height: 6),
+          Text(
+            evaluated > 0 ? '${you.toStringAsFixed(1)}% so far' : 'No marks yet',
+            style: TextStyle(color: HeroCard.fg, fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.15),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            comparison,
+            style: TextStyle(
+              color: evaluated > 0 && diff < -0.5 ? HeroCard.care : HeroCard.sub,
+              fontSize: 13,
             ),
-            const SizedBox(height: 6),
-            Text(
-              '$coursesCount',
-              style: const TextStyle(
-                color: _accent,
-                fontSize: 44,
-                fontWeight: FontWeight.w400,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(width: 64),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'AVERAGE SCORE',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              evaluatedCoursesCount > 0
-                  ? '${averageEvaluation.toStringAsFixed(1)}%'
-                  : '-',
-              style: TextStyle(
-                color: _ink,
-                fontSize: 44,
-                fontWeight: FontWeight.w400,
-                letterSpacing: -0.5,
-              ),
-            ),
-            if (evaluatedCoursesCount > 0) ...[
-              const SizedBox(height: 4),
-              Text(
-                'Class Average: ${classAvgPct.toStringAsFixed(1)}%',
-                style: TextStyle(
-                  color: _muted,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildCoursesList(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 4,
-                child: Text(
-                  'SUBJECT NAME',
-                  style: TextStyle(
-                    color: _muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 50,
-                child: Text(
-                  'WEIGHT',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: _muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 50,
-                child: Text(
-                  'AVG',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: _muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 80,
-                child: Text(
-                  'OBTAINED',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    color: _muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Divider(
-          color: Theme.of(context).brightness == Brightness.dark
-              ? const Color(0xFF334155)
-              : const Color(0xFFE5E7EB),
-          height: 1,
-        ),
-        const SizedBox(height: 16),
-        for (var index = 0; index < _snapshot!.courses.length; index++) ...[
-          if (index > 0) const SizedBox(height: 16),
-          _CourseRow(
-            course: _snapshot!.courses[index],
-            isExpanded: _expandedCourseIndex == index,
-            isHighlighted: _highlightedCourses.contains(_snapshot!.courses[index].displayTitle),
-            expandedSectionIndex:
-                _expandedCourseIndex == index ? _expandedSectionIndex : null,
-            onTap: () => _toggleCourse(index),
-            onSectionTap: _toggleSection,
-          ),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final border = isDark ? AppPalette.dBorder : AppPalette.border;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? AppPalette.dSurface : AppPalette.surface,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var index = 0; index < _snapshot!.courses.length; index++) ...[
+            if (index > 0) Divider(height: 1, color: border),
+            _CourseRow(
+              course: _snapshot!.courses[index],
+              isHighlighted: _highlightedCourses.contains(_snapshot!.courses[index].displayTitle),
+              onTap: () => _openCourse(_snapshot!.courses[index]),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 
@@ -903,9 +657,10 @@ class MarksScreenState extends State<MarksScreen> {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+      showDragHandle: false,
+      backgroundColor: isDark ? AppPalette.dBg : Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       isScrollControlled: true,
       builder: (BuildContext sheetContext) {
@@ -930,7 +685,7 @@ class MarksScreenState extends State<MarksScreen> {
                           width: 40,
                           height: 5,
                           decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                            color: isDark ? AppPalette.dBorder : AppPalette.border,
                             borderRadius: BorderRadius.circular(2.5),
                           ),
                         ),
@@ -945,10 +700,10 @@ class MarksScreenState extends State<MarksScreen> {
                                   Container(
                                     padding: const EdgeInsets.all(6),
                                     decoration: BoxDecoration(
-                                      color: isDark ? const Color(0xFF2563EB).withValues(alpha: 0.15) : const Color(0xFFEFF6FF),
-                                      borderRadius: BorderRadius.circular(8),
+                                      color: isDark ? AppPalette.dAccent.withValues(alpha: 0.15) : AppPalette.accentSoft,
+                                      borderRadius: BorderRadius.circular(12),
                                     ),
-                                    child: const Icon(
+                                    child: Icon(
                                       Icons.notifications_active_outlined,
                                       color: _accent,
                                       size: 18,
@@ -956,35 +711,46 @@ class MarksScreenState extends State<MarksScreen> {
                                   ),
                                   const SizedBox(width: 10),
                                   Text(
-                                    'Marks Changelog',
+                                    'Marks changelog',
                                     style: TextStyle(
                                       fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                      fontWeight: FontWeight.w600,
+                                      color: isDark ? AppPalette.dText : AppPalette.ink,
                                     ),
                                   ),
                                 ],
                               ),
                               if (!isEmpty)
-                                IconButton(
-                                  tooltip: 'Clear History',
-                                  icon: const Icon(Icons.delete_sweep_outlined, color: Color(0xFFEF4444), size: 20),
+                                TextButton.icon(
                                   onPressed: () => _confirmClearChangelog(sheetContext, setSheetState),
+                                  icon: Icon(Icons.delete_sweep_outlined, size: 16, color: AppPalette.danger),
+                                  label: Text(
+                                    'Clear',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppPalette.danger,
+                                    ),
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    visualDensity: VisualDensity.compact,
+                                  ),
                                 ),
                             ],
                           ),
                         ),
                         const SizedBox(height: 12),
                         Divider(
+                          color: isDark ? AppPalette.dSurface : AppPalette.fill,
                           height: 1,
-                          color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
                         ),
                         Expanded(
                           child: isEmpty
                               ? _buildEmptyChangelogState(isDark)
                               : ListView.builder(
                                   controller: scrollController,
-                                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                                   itemCount: logs.length,
                                   itemBuilder: (context, index) {
                                     final entry = logs[index];
@@ -1015,12 +781,12 @@ class MarksScreenState extends State<MarksScreen> {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+                color: isDark ? AppPalette.dRaised : AppPalette.bg,
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 Icons.check_circle_outline_rounded,
-                color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                color: isDark ? AppPalette.dFaint : AppPalette.faint,
                 size: 28,
               ),
             ),
@@ -1029,8 +795,8 @@ class MarksScreenState extends State<MarksScreen> {
               'No marks changes yet',
               style: TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.bold,
-                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                fontWeight: FontWeight.w600,
+                color: isDark ? AppPalette.dText : AppPalette.ink,
               ),
             ),
             const SizedBox(height: 6),
@@ -1039,7 +805,7 @@ class MarksScreenState extends State<MarksScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,
-                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280),
+                color: isDark ? AppPalette.dMuted : AppPalette.muted,
                 height: 1.4,
               ),
             ),
@@ -1052,23 +818,20 @@ class MarksScreenState extends State<MarksScreen> {
   Widget _buildChangelogItem(MarksChangelogEntry entry, bool isDark) {
     final bool isUpdate = entry.changeType == 'updated';
     final Color badgeBgColor = isUpdate
-        ? (isDark ? const Color(0xFF78350F).withValues(alpha: 0.3) : const Color(0xFFFEF3C7))
-        : (isDark ? const Color(0xFF065F46).withValues(alpha: 0.3) : const Color(0xFFD1FAE5));
+        ? (isDark ? AppPalette.dWarningSoft.withValues(alpha: 0.3) : AppPalette.warningSoft)
+        : (isDark ? AppPalette.dSuccessSoft.withValues(alpha: 0.3) : AppPalette.successSoft);
     final Color badgeTextColor = isUpdate
-        ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706))
-        : (isDark ? const Color(0xFF34D399) : const Color(0xFF059669));
+        ? (isDark ? AppPalette.dWarning : AppPalette.warning)
+        : (isDark ? AppPalette.dSuccess : AppPalette.success);
 
-    final String badgeText = isUpdate ? 'Updated' : 'New Mark';
+    final String badgeText = isUpdate ? 'Updated' : 'New mark';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B).withValues(alpha: 0.4) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF1F5F9),
-        ),
+        color: isDark ? AppPalette.dRaised : AppPalette.bg,
+        borderRadius: BorderRadius.circular(22),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1082,8 +845,8 @@ class MarksScreenState extends State<MarksScreen> {
                   entry.itemNo,
                   style: TextStyle(
                     fontSize: 14.5,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? AppPalette.dText : AppPalette.ink,
                   ),
                 ),
               ),
@@ -1092,15 +855,14 @@ class MarksScreenState extends State<MarksScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: badgeBgColor,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  badgeText.toUpperCase(),
+                  badgeText,
                   style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
                     color: badgeTextColor,
-                    letterSpacing: 0.5,
                   ),
                 ),
               ),
@@ -1111,53 +873,48 @@ class MarksScreenState extends State<MarksScreen> {
             entry.courseTitle,
             style: TextStyle(
               fontSize: 12,
-              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280),
+              color: isDark ? AppPalette.dMuted : AppPalette.muted,
               fontWeight: FontWeight.w500,
             ),
           ),
           const SizedBox(height: 10),
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(
-                isUpdate ? Icons.trending_up_rounded : Icons.add_circle_outline_rounded,
-                size: 14,
-                color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: RichText(
-                  text: TextSpan(
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155),
-                    ),
-                    children: [
-                      if (isUpdate) ...[
-                        TextSpan(
-                          text: '${entry.oldObtained} ',
-                          style: TextStyle(
-                            decoration: TextDecoration.lineThrough,
-                            color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
-                          ),
-                        ),
-                        const TextSpan(text: '➔ '),
-                      ],
-                      TextSpan(
-                        text: '${entry.newObtained} / ${entry.total}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? const Color(0xFF60A5FA) : _accent,
-                        ),
+              Row(
+                children: [
+                  if (isUpdate && entry.oldObtained != null) ...[
+                    Text(
+                      '${entry.oldObtained}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: isDark ? AppPalette.dFaint : AppPalette.faint,
+                        decoration: TextDecoration.lineThrough,
                       ),
-                    ],
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 14,
+                      color: isDark ? AppPalette.dMuted : AppPalette.muted,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(
+                    '${entry.newObtained} / ${entry.total}',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? AppPalette.dAccent : AppPalette.lAccent,
+                    ),
                   ),
-                ),
+                ],
               ),
               Text(
                 _formatLogTimestamp(entry.timestamp),
                 style: TextStyle(
                   fontSize: 11,
-                  color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                  color: isDark ? AppPalette.dFaint : AppPalette.faint,
                 ),
               ),
             ],
@@ -1201,16 +958,16 @@ class MarksScreenState extends State<MarksScreen> {
       context: sheetContext,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('Clear Changelog', style: TextStyle(fontWeight: FontWeight.bold)),
+          backgroundColor: isDark ? AppPalette.dSurface : Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: const Text('Clear changelog', style: TextStyle(fontWeight: FontWeight.w600)),
           content: const Text('Are you sure you want to clear all stored marks history? This cannot be undone.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: Text(
                 'Cancel',
-                style: TextStyle(color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569)),
+                style: TextStyle(color: isDark ? AppPalette.dMuted : AppPalette.text2),
               ),
             ),
             TextButton(
@@ -1219,7 +976,7 @@ class MarksScreenState extends State<MarksScreen> {
                 await MarksChangelogStorage.clear();
                 setSheetState(() {});
               },
-              child: const Text('Clear All', style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.bold)),
+              child: Text('Clear all', style: TextStyle(color: AppPalette.danger, fontWeight: FontWeight.w600)),
             ),
           ],
         );
@@ -1228,422 +985,278 @@ class MarksScreenState extends State<MarksScreen> {
   }
 }
 
+/// Resolved colors for the active theme.
+class _Tones {
+  _Tones(bool d)
+      : ink = d ? AppPalette.dText : AppPalette.ink,
+        muted = d ? AppPalette.dMuted : AppPalette.muted,
+        surface = d ? AppPalette.dSurface : AppPalette.surface,
+        fill = d ? AppPalette.dBg : AppPalette.fill,
+        border = d ? AppPalette.dBorder : AppPalette.border,
+        accent = AppPalette.accent(d),
+        accentSoft = d ? AppPalette.dAccentSoft : AppPalette.accentSoft,
+        success = d ? AppPalette.dSuccess : AppPalette.success,
+        danger = d ? AppPalette.dDanger : AppPalette.danger;
+
+  factory _Tones.of(BuildContext context) => _Tones(Theme.of(context).brightness == Brightness.dark);
+
+  final Color ink, muted, surface, fill, border, accent, accentSoft, success, danger;
+}
+
+String _formatScore(double value) {
+  final formatted = value.toStringAsFixed(2);
+  return formatted.endsWith('.00') ? formatted.substring(0, formatted.length - 3) : formatted;
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag(this.label, {required this.fg, required this.bg});
+
+  final String label;
+  final Color fg;
+  final Color bg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      child: Text(label, style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w500)),
+    );
+  }
+}
+
 class _CourseRow extends StatelessWidget {
   const _CourseRow({
     required this.course,
-    required this.isExpanded,
     required this.isHighlighted,
-    required this.expandedSectionIndex,
     required this.onTap,
-    required this.onSectionTap,
   });
 
   final MarksCourse course;
-  final bool isExpanded;
   final bool isHighlighted;
-  final int? expandedSectionIndex;
   final VoidCallback onTap;
-  final ValueChanged<int> onSectionTap;
-
-  static const Color _accent = Color(0xFF2563EB);
-
-  String _formatScore(double value) {
-    final formatted = value.toStringAsFixed(2);
-    return formatted.endsWith('.00')
-        ? formatted.substring(0, formatted.length - 3)
-        : formatted;
-  }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final containerBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
-    final containerBorder = isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9);
-    final ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
-    final subText = isDark ? const Color(0xFFCBD5E1) : const Color(0xFF4B5563);
-
+    final t = _Tones.of(context);
     final scores = course.weightedScore;
-    final hasScores = scores['totalWeight']! > 0;
+    final weight = scores['totalWeight'] ?? 0.0;
+    final obtained = scores['obtained'] ?? 0.0;
+    final average = scores['average'] ?? 0.0;
+    final hasScores = weight > 0;
 
-    final displayWeight = hasScores ? _formatScore(scores['totalWeight']!) : '-';
-    final displayAvg = hasScores ? _formatScore(scores['average']!) : '-';
-    final displayObtained = hasScores ? _formatScore(scores['obtained']!) : '-';
+    final diff = obtained - average;
+    final ahead = diff >= 0;
+    final diffColor = diff.abs() < 0.05 ? t.muted : (ahead ? t.success : t.danger);
 
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: containerBg,
-        borderRadius: BorderRadius.circular(8),
-        border: isHighlighted
-            ? Border.all(color: const Color(0xFFFCD34D), width: 1.2)
-            : Border.all(color: containerBorder, width: 1),
-      ),
-      child: Column(
-        children: [
-          InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    flex: 4,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              course.displayTitle,
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                height: 1.25,
-                              ),
-                            ),
-                            if (isHighlighted) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFEF3C7),
-                                  borderRadius: BorderRadius.circular(4),
-                                  border: Border.all(
-                                    color: const Color(0xFFFDE68A),
-                                    width: 1,
-                                  ),
-                                ),
-                                child: const Text(
-                                  'NEW',
-                                  style: TextStyle(
-                                    color: Color(0xFFD97706),
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        if (course.subtitle != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            course.subtitle!,
-                            style: TextStyle(
-                              color: muted,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ],
+    return Semantics(
+      button: true,
+      label: hasScores
+          ? '${course.displayTitle}, ${_formatScore(obtained)} of ${_formatScore(weight)}, class average ${_formatScore(average)}'
+          : '${course.displayTitle}, nothing uploaded yet',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      course.displayTitle,
+                      style: TextStyle(color: t.ink, fontSize: 15, fontWeight: FontWeight.w600, height: 1.25),
                     ),
-                  ),
-                  SizedBox(
-                    width: 50,
-                    child: Text(
-                      displayWeight,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: subText,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
+                    const SizedBox(height: 3),
+                    Text(
+                      hasScores
+                          ? '${_formatScore(obtained)} of ${_formatScore(weight)} · class average ${_formatScore(average)}'
+                          : 'Nothing uploaded yet',
+                      style: TextStyle(color: t.muted, fontSize: 12),
                     ),
-                  ),
-                  SizedBox(
-                    width: 50,
-                    child: Text(
-                      displayAvg,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: subText,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 80,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Text(
-                          displayObtained,
-                          style: TextStyle(
-                            color: isDark ? const Color(0xFF60A5FA) : _accent,
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          isExpanded
-                              ? Icons.keyboard_arrow_up_rounded
-                              : Icons.keyboard_arrow_down_rounded,
-                          color: muted,
-                          size: 16,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                    if (isHighlighted) ...[
+                      const SizedBox(height: 3),
+                      Text('New marks since you last looked', style: TextStyle(color: t.accent, fontSize: 12, fontWeight: FontWeight.w500)),
+                    ],
+                  ],
+                ),
               ),
-            ),
-          ),
-          if (isExpanded) ...[
-            Divider(color: containerBorder, height: 1),
-            _SectionsList(
-              sections: course.sections,
-              expandedSectionIndex: expandedSectionIndex,
-              onSectionTap: onSectionTap,
-              course: course,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionsList extends StatelessWidget {
-  const _SectionsList({
-    required this.sections,
-    required this.expandedSectionIndex,
-    required this.onSectionTap,
-    required this.course,
-  });
-
-  final List<MarksSection> sections;
-  final int? expandedSectionIndex;
-  final ValueChanged<int> onSectionTap;
-  final MarksCourse course;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final containerBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-
-    if (sections.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: Text(
-          'No marks components found for this course.',
-          style: TextStyle(
-            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280),
-            fontSize: 12,
+              const SizedBox(width: 12),
+              if (hasScores)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      diff.abs() < 0.05 ? '0' : '${ahead ? '+' : '−'}${_formatScore(diff.abs())}',
+                      style: TextStyle(
+                        color: diffColor,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text('vs average', style: TextStyle(color: t.muted, fontSize: 11)),
+                  ],
+                ),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right_rounded, size: 20, color: t.muted),
+            ],
           ),
         ),
-      );
-    }
-
-    return Container(
-      width: double.infinity,
-      color: containerBg,
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        children: [
-          for (var i = 0; i < sections.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
-            _SectionCard(
-              section: sections[i],
-              isExpanded: expandedSectionIndex == i,
-              onTap: () => onSectionTap(i),
-              course: course,
-            ),
-          ],
-        ],
       ),
     );
   }
 }
 
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
-    required this.section,
-    required this.isExpanded,
-    required this.onTap,
-    required this.course,
-  });
+/// Full page of one subject's marks, opened from the course list.
+class _CourseMarksScreen extends StatelessWidget {
+  const _CourseMarksScreen({required this.course});
 
-  final MarksSection section;
-  final bool isExpanded;
-  final VoidCallback onTap;
   final MarksCourse course;
+
+  static bool _isGrandTotal(MarksSection s) {
+    final n = s.sectionName.toLowerCase();
+    return n.contains('grand total') || n.contains('grand_total');
+  }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
-    final cardBorder = isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9);
-    final ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
+    final t = _Tones.of(context);
+    final scores = course.weightedScore;
+    final weight = scores['totalWeight'] ?? 0.0;
+    final obtained = scores['obtained'] ?? 0.0;
+    final average = scores['average'] ?? 0.0;
+    final hasScores = weight > 0;
+    final diff = obtained - average;
+    // The hero already shows the calculated grand total.
+    final sections = course.sections.where((s) => !_isGrandTotal(s)).toList();
 
-    final nameLower = section.sectionName.toLowerCase();
-    final isGrandTotal = nameLower.contains('grand total') || nameLower.contains('grand_total');
+    final String comparison;
+    if (!hasScores) {
+      comparison = 'No marks uploaded yet';
+    } else if (diff.abs() < 0.05) {
+      comparison = 'Level with the class average';
+    } else {
+      comparison = '${_formatScore(double.parse(diff.abs().toStringAsFixed(2)))} ${diff > 0 ? 'above' : 'below'} the class average';
+    }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: cardBorder, width: 1),
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 4,
+        title: Text(
+          course.displayTitle,
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: t.ink),
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
-      child: Column(
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
-          InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(6),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      section.sectionName.isNotEmpty
-                          ? section.sectionName.toUpperCase()
-                          : 'SECTION',
-                      style: TextStyle(
-                        color: ink,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                        letterSpacing: 0.5,
-                      ),
+          if (course.subtitle != null && course.subtitle!.isNotEmpty) ...[
+            Text(course.subtitle!, style: TextStyle(fontSize: 13, color: t.muted)),
+            const SizedBox(height: 16),
+          ],
+          HeroCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Your marks so far', style: TextStyle(color: HeroCard.sub, fontSize: 13)),
+                const SizedBox(height: 4),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      hasScores ? _formatScore(obtained) : '—',
+                      style: TextStyle(color: HeroCard.fg, fontSize: 40, fontWeight: FontWeight.w700, letterSpacing: -1.4, height: 1.1),
                     ),
-                  ),
-                  Text(
-                    isGrandTotal ? '1 item' : '${section.rows.length} items',
-                    style: TextStyle(
-                      color: muted,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    isExpanded
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    color: muted,
-                    size: 16,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (isExpanded) ...[
-            Divider(color: cardBorder, height: 1),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 4,
-                        child: Text(
-                          'ITEM NAME',
-                          style: TextStyle(
-                            color: muted,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 50,
-                        child: Text(
-                          'WEIGHT',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: muted,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 50,
-                        child: Text(
-                          'AVG',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: muted,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 80,
-                        child: Text(
-                          'OBTAINED',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            color: muted,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
+                    if (hasScores) ...[
+                      const SizedBox(width: 6),
+                      Text('of ${_formatScore(weight)}', style: TextStyle(color: HeroCard.sub, fontSize: 15)),
+                      const Spacer(),
+                      Text(
+                        '${(obtained / weight * 100).toStringAsFixed(1)}%',
+                        style: TextStyle(color: HeroCard.fg, fontSize: 17, fontWeight: FontWeight.w600),
                       ),
                     ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  comparison,
+                  style: TextStyle(color: hasScores && diff < -0.05 ? HeroCard.care : HeroCard.sub, fontSize: 13),
+                ),
+                if (hasScores) ...[
+                  const SizedBox(height: 16),
+                  ThresholdBar(
+                    value: obtained / weight,
+                    threshold: (average / weight).clamp(0.0, 1.0),
+                    color: HeroCard.fg,
+                    track: HeroCard.track,
+                    tick: HeroCard.care,
                   ),
                   const SizedBox(height: 6),
-                  Divider(color: cardBorder, height: 1),
-                  const SizedBox(height: 8),
-                  if (isGrandTotal) ...[
-                    _MarkRowTile(
-                      row: MarksRow(
-                        itemNo: '',
-                        weightage: course.weightedScore['totalWeight']!.toStringAsFixed(1),
-                        obtained: course.weightedScore['obtained']!.toStringAsFixed(2),
-                        total: '100',
-                        average: course.weightedScore['average']!.toStringAsFixed(2),
-                        stdDev: '',
-                        minimum: '',
-                        maximum: '',
-                      ),
-                      itemLabel: 'Calculated Total',
-                      isGrandTotal: true,
-                    ),
-                  ] else if (section.rows.isNotEmpty) ...[
-                    for (var i = 0; i < section.rows.length; i++) ...[
-                      if (i > 0) ...[
-                        const SizedBox(height: 10),
-                        Divider(color: cardBorder, height: 1),
-                        const SizedBox(height: 10),
-                      ],
-                      _MarkRowTile(
-                        row: section.rows[i],
-                        itemLabel: section.itemLabel,
-                        isDropped: section.isRowDropped(section.rows[i]),
-                      ),
-                    ],
-                  ] else ...[
-                    Align(
-                      alignment: Alignment.centerLeft,
+                  Text(
+                    'The mark on the bar is the class average, ${_formatScore(average)}. '
+                    '${_formatScore(100 - weight)} marks are still to come.',
+                    style: TextStyle(color: HeroCard.sub, fontSize: 11, height: 1.4),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 28),
+          Text('Assessments', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.4, color: t.ink)),
+          const SizedBox(height: 12),
+          if (sections.isEmpty)
+            Text('No assessments recorded for this course yet.', style: TextStyle(color: t.muted, fontSize: 13))
+          else
+            for (final section in sections) ...[
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                child: Row(
+                  children: [
+                    Expanded(
                       child: Text(
-                        'No marks recorded yet.',
-                        style: TextStyle(color: muted, fontSize: 11),
+                        section.sectionName.trim().isEmpty ? 'Section' : section.sectionName.trim(),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: t.ink),
                       ),
+                    ),
+                    Text(
+                      '${section.rows.length} ${section.rows.length == 1 ? 'item' : 'items'}',
+                      style: TextStyle(fontSize: 12, color: t.muted),
                     ),
                   ],
-                ],
+                ),
               ),
-            ),
-          ],
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: t.surface,
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: section.rows.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: Text('No marks recorded yet.', style: TextStyle(color: t.muted, fontSize: 12)),
+                      )
+                    : Column(
+                        children: [
+                          for (var i = 0; i < section.rows.length; i++) ...[
+                            if (i > 0) Divider(height: 1, color: t.border),
+                            _MarkRowTile(
+                              row: section.rows[i],
+                              itemLabel: section.itemLabel,
+                              isDropped: section.isRowDropped(section.rows[i]),
+                            ),
+                          ],
+                        ],
+                      ),
+              ),
+              const SizedBox(height: 20),
+            ],
         ],
       ),
     );
@@ -1655,148 +1268,75 @@ class _MarkRowTile extends StatelessWidget {
     required this.row,
     required this.itemLabel,
     this.isDropped = false,
-    this.isGrandTotal = false,
   });
 
   final MarksRow row;
   final String itemLabel;
   final bool isDropped;
-  final bool isGrandTotal;
 
-  static const Color _accent = Color(0xFF2563EB);
+  static bool _has(String v) => v.trim().isNotEmpty && v.trim() != '-';
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final ink = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF6B7280);
+    final t = _Tones.of(context);
+    final isTotal = row.itemNo.trim().isEmpty;
+    final emphasised = isTotal;
 
-    final hasMinMax =
-        row.minimum.isNotEmpty || row.maximum.isNotEmpty || row.stdDev.isNotEmpty;
-    final isTotal = row.itemNo.trim().isEmpty && !isGrandTotal;
+    final label = isTotal ? 'Total' : '$itemLabel ${row.itemNo}';
+    final score = _has(row.total) ? '${row.obtained} / ${row.total}' : row.obtained;
 
-    final textStyle = TextStyle(
-      color: isDropped ? muted : ink,
-      fontWeight: (isTotal || isGrandTotal) ? FontWeight.bold : FontWeight.w600,
-      fontSize: 13,
-      decoration: isDropped ? TextDecoration.lineThrough : null,
-    );
+    final details = <String>[
+      if (_has(row.weightage)) 'Weight ${row.weightage}%',
+      if (_has(row.average)) 'Average ${row.average}',
+      if (_has(row.minimum) && _has(row.maximum)) 'Range ${row.minimum} to ${row.maximum}',
+    ];
 
-    final valueStyle = TextStyle(
-      color: isDropped ? muted : (isDark ? const Color(0xFFCBD5E1) : ink),
-      fontSize: 13,
-      fontWeight: FontWeight.w500,
-      decoration: isDropped ? TextDecoration.lineThrough : null,
-    );
+    final strike = isDropped ? TextDecoration.lineThrough : null;
 
-    final obtainedStyle = TextStyle(
-      color: isDropped
-          ? muted
-          : ((isTotal || isGrandTotal)
-              ? ink
-              : (isDark ? const Color(0xFF60A5FA) : _accent)),
-      fontWeight: FontWeight.bold,
-      fontSize: 13,
-      decoration: isDropped ? TextDecoration.lineThrough : null,
-    );
-
-    String displayLabel;
-    if (isGrandTotal) {
-      displayLabel = 'Calculated Total';
-    } else if (isTotal) {
-      displayLabel = 'Total';
-    } else {
-      displayLabel = '$itemLabel ${row.itemNo}';
-    }
-
-    String displayWeight;
-    if (isGrandTotal) {
-      displayWeight = row.weightage.isNotEmpty ? '${row.weightage}%' : '-';
-    } else if (isTotal) {
-      displayWeight = '-';
-    } else {
-      displayWeight = row.weightage.isNotEmpty ? '${row.weightage}%' : '-';
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              flex: 4,
-              child: Row(
-                children: [
-                  Text(
-                    displayLabel,
-                    style: textStyle,
-                  ),
-                  if (isDropped) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        'DROPPED',
-                        style: TextStyle(
-                          color: muted,
-                          fontSize: 8,
-                          fontWeight: FontWeight.bold,
-                        ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        color: isDropped ? t.muted : t.ink,
+                        fontSize: 13,
+                        fontWeight: emphasised ? FontWeight.w600 : FontWeight.w500,
+                        decoration: strike,
                       ),
                     ),
+                    if (isDropped) _Tag('Dropped', fg: t.muted, bg: t.fill),
                   ],
-                ],
-              ),
-            ),
-            SizedBox(
-              width: 50,
-              child: Text(
-                displayWeight,
-                textAlign: TextAlign.center,
-                style: valueStyle,
-              ),
-            ),
-            SizedBox(
-              width: 50,
-              child: Text(
-                row.average.isNotEmpty ? row.average : '-',
-                textAlign: TextAlign.center,
-                style: valueStyle,
-              ),
-            ),
-            SizedBox(
-              width: 80,
-              child: Text(
-                (isTotal || isGrandTotal)
-                    ? (row.total.isNotEmpty ? '${row.obtained} / ${row.total}' : row.obtained)
-                    : '${row.obtained} / ${row.total}',
-                textAlign: TextAlign.right,
-                style: obtainedStyle,
-              ),
-            ),
-          ],
-        ),
-        if (hasMinMax && !isDropped) ...[
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Text(
-                'Min: ${row.minimum.isNotEmpty ? row.minimum : "-"}   •   Max: ${row.maximum.isNotEmpty ? row.maximum : "-"}   •   Std Dev: ${row.stdDev.isNotEmpty ? row.stdDev : "-"}',
-                style: TextStyle(
-                  color: muted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w500,
                 ),
-              ),
-            ],
+                if (details.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(details.join(',  '), style: TextStyle(color: t.muted, fontSize: 11)),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            score,
+            style: TextStyle(
+              color: isDropped ? t.muted : (emphasised ? t.ink : t.accent),
+              fontSize: 14,
+              fontWeight: emphasised ? FontWeight.w600 : FontWeight.w500,
+              decoration: strike,
+            ),
           ),
         ],
-      ],
+      ),
     );
   }
 }
@@ -1806,27 +1346,21 @@ class _EmptyMarksState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = _Tones.of(context);
     return Column(
       children: [
-        const Icon(
-          Icons.grading_outlined,
-          size: 52,
-          color: Color(0xFF6B7280),
-        ),
+        Icon(Icons.grading_outlined, size: 40, color: t.muted),
         const SizedBox(height: 16),
         Text(
-          'No marks data captured yet.',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: const Color(0xFF0F172A),
-                fontWeight: FontWeight.w700,
-              ),
+          'Your marks show up here',
           textAlign: TextAlign.center,
+          style: TextStyle(color: t.ink, fontSize: 17, fontWeight: FontWeight.w600),
         ),
-        const SizedBox(height: 8),
-        const Text(
-          'Sync from the Home tab first so the marks screen can load your latest subjects.',
+        const SizedBox(height: 6),
+        Text(
+          'Sync with the portal from Home to load this semester.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Color(0xFF6B7280), height: 1.4),
+          style: TextStyle(color: t.muted, fontSize: 13, height: 1.5),
         ),
       ],
     );

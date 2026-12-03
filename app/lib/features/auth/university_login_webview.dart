@@ -1,9 +1,13 @@
+import 'dart:async';
+import 'package:app/services/flex_watch_service.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../models/semester_info.dart';
+import '../../services/attendance_storage.dart';
 import '../../services/marks_storage.dart';
 import '../../services/telemetry_service.dart';
 
@@ -54,6 +58,15 @@ class _UniversityLoginWebViewScreenState
   bool _transcriptCaptured = false;
   String? _marksUrl;
 
+  final List<String> _attendanceSemestersQueue = [];
+  final List<String> _marksSemestersQueue = [];
+  final Map<String, String> _semesterNames = {};
+  String? _currentAttendanceSemId;
+  String? _currentMarksSemId;
+  String? _latestSemesterId;
+  bool _isSyncingAttendance = false;
+  bool _isSyncingMarks = false;
+
   @override
   void initState() {
     super.initState();
@@ -88,7 +101,7 @@ class _UniversityLoginWebViewScreenState
                 final captured = await _waitForTranscriptAndCapture();
                 if (captured) {
                   _transcriptCaptured = true;
-                  await _resolveLatestSemesterAndNavigateToAttendance();
+                  await _startAttendanceSyncFlow();
                 }
               }
               return;
@@ -96,22 +109,14 @@ class _UniversityLoginWebViewScreenState
 
             if (_isAttendancePage(url)) {
               if (!_attendanceCaptured) {
-                final captured = await _waitForAttendanceAndCapture();
-                if (captured) {
-                  _attendanceCaptured = true;
-                  await _navigateToMarksPage();
-                }
+                await _handleAttendancePageFinished();
               }
               return;
             }
 
             if (_isMarksPage(url)) {
               if (!_marksCaptured) {
-                final captured = await _waitForMarksAndCapture();
-                if (captured) {
-                  _marksCaptured = true;
-                  await _closeWebView();
-                }
+                await _handleMarksPageFinished();
               }
               return;
             }
@@ -177,41 +182,155 @@ class _UniversityLoginWebViewScreenState
 
   bool _isTranscriptPage(String url) => url.contains('/Student/Transcript');
 
-  Future<void> _resolveLatestSemesterAndNavigateToAttendance() async {
+  Future<void> _startAttendanceSyncFlow() async {
     if (_hasNavigatedToAttendance) {
-      await _closeWebView();
       return;
     }
 
     _hasNavigatedToAttendance = true;
     final prefs = await SharedPreferences.getInstance();
+    final attendanceUrl = prefs.getString('student_link_attendance') ??
+        'https://flexstudent.nu.edu.pk/Student/StudentAttendance';
 
-    // Use the active selected semester set on the Home Screen
-    String? semId = prefs.getString('flex_selected_sync_semester');
-    final attendanceUrl = prefs.getString('student_link_attendance') ?? 'https://flexstudent.nu.edu.pk/Student/StudentAttendance';
-    final targetUrl = (semId != null && semId.isNotEmpty)
-        ? _modifyUrlSemester(attendanceUrl, semId)
+    if (_attendanceSemestersQueue.isEmpty) {
+      _attendanceCaptured = true;
+      await _startMarksSyncFlow();
+      return;
+    }
+
+    _currentAttendanceSemId = _attendanceSemestersQueue.removeAt(0);
+    final targetUrl = (_currentAttendanceSemId != null && _currentAttendanceSemId!.isNotEmpty)
+        ? _modifyUrlSemester(attendanceUrl, _currentAttendanceSemId!)
         : attendanceUrl;
 
-    widget.onSyncProgress?.call('Loading attendance page...');
+    final semLabel = _semesterNames[_currentAttendanceSemId] ?? _currentAttendanceSemId ?? 'Attendance';
+    widget.onSyncProgress?.call('Syncing attendance ($semLabel)...');
     await _controller.loadRequest(Uri.parse(targetUrl));
   }
 
-  Future<void> _navigateToMarksPage() async {
+  Future<void> _handleAttendancePageFinished() async {
+    if (_isSyncingAttendance) return;
+    _isSyncingAttendance = true;
+    try {
+      await _waitForAttendanceAndCapture(_currentAttendanceSemId);
+
+      // Regardless of individual semester capture outcome, ALWAYS progress to the next semester in queue
+      if (_attendanceSemestersQueue.isNotEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        final attendanceUrl = prefs.getString('student_link_attendance') ??
+            'https://flexstudent.nu.edu.pk/Student/StudentAttendance';
+        _currentAttendanceSemId = _attendanceSemestersQueue.removeAt(0);
+        final targetUrl = _modifyUrlSemester(attendanceUrl, _currentAttendanceSemId!);
+        final semLabel = _semesterNames[_currentAttendanceSemId] ?? _currentAttendanceSemId!;
+        widget.onSyncProgress?.call('Syncing attendance ($semLabel)...');
+        _isSyncingAttendance = false;
+        await _controller.loadRequest(Uri.parse(targetUrl));
+        return;
+      } else {
+        _attendanceCaptured = true;
+        _isSyncingAttendance = false;
+        await _startMarksSyncFlow();
+        return;
+      }
+    } catch (_) {
+      if (_attendanceSemestersQueue.isNotEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        final attendanceUrl = prefs.getString('student_link_attendance') ??
+            'https://flexstudent.nu.edu.pk/Student/StudentAttendance';
+        _currentAttendanceSemId = _attendanceSemestersQueue.removeAt(0);
+        final targetUrl = _modifyUrlSemester(attendanceUrl, _currentAttendanceSemId!);
+        _isSyncingAttendance = false;
+        await _controller.loadRequest(Uri.parse(targetUrl));
+      } else {
+        _attendanceCaptured = true;
+        _isSyncingAttendance = false;
+        await _startMarksSyncFlow();
+      }
+    } finally {
+      _isSyncingAttendance = false;
+    }
+  }
+
+  Future<void> _startMarksSyncFlow() async {
     if (_hasNavigatedToMarks) {
-      await _closeWebView();
       return;
     }
 
     _hasNavigatedToMarks = true;
-    final prefs = await SharedPreferences.getInstance();
-    final semId = prefs.getString('flex_selected_sync_semester');
-    var marksUrl = _marksUrl ?? await _readStoredMarksUrl() ?? 'https://flexstudent.nu.edu.pk/Student/StudentMarks';
-    if (semId != null && semId.isNotEmpty) {
-      marksUrl = _modifyUrlSemester(marksUrl, semId);
+    final marksUrl = _marksUrl ??
+        await _readStoredMarksUrl() ??
+        'https://flexstudent.nu.edu.pk/Student/StudentMarks';
+
+    if (_marksSemestersQueue.isEmpty) {
+      _marksCaptured = true;
+      await _finishSync();
+      return;
     }
-    widget.onSyncProgress?.call('Loading course marks page...');
-    await _controller.loadRequest(Uri.parse(marksUrl));
+
+    _currentMarksSemId = _marksSemestersQueue.removeAt(0);
+    final targetUrl = (_currentMarksSemId != null && _currentMarksSemId!.isNotEmpty)
+        ? _modifyUrlSemester(marksUrl, _currentMarksSemId!)
+        : marksUrl;
+
+    final semLabel = _semesterNames[_currentMarksSemId] ?? _currentMarksSemId ?? 'Marks';
+    widget.onSyncProgress?.call('Syncing course marks ($semLabel)...');
+    await _controller.loadRequest(Uri.parse(targetUrl));
+  }
+
+  Future<void> _handleMarksPageFinished() async {
+    if (_isSyncingMarks) return;
+    _isSyncingMarks = true;
+    try {
+      await _waitForMarksAndCapture(_currentMarksSemId);
+
+      // Regardless of individual semester capture outcome, ALWAYS progress to the next semester in queue
+      if (_marksSemestersQueue.isNotEmpty) {
+        final marksUrl = _marksUrl ??
+            await _readStoredMarksUrl() ??
+            'https://flexstudent.nu.edu.pk/Student/StudentMarks';
+        _currentMarksSemId = _marksSemestersQueue.removeAt(0);
+        final targetUrl = _modifyUrlSemester(marksUrl, _currentMarksSemId!);
+        final semLabel = _semesterNames[_currentMarksSemId] ?? _currentMarksSemId!;
+        widget.onSyncProgress?.call('Syncing course marks ($semLabel)...');
+        _isSyncingMarks = false;
+        await _controller.loadRequest(Uri.parse(targetUrl));
+        return;
+      } else {
+        _marksCaptured = true;
+        _isSyncingMarks = false;
+        await _finishSync();
+        return;
+      }
+    } catch (_) {
+      if (_marksSemestersQueue.isNotEmpty) {
+        final marksUrl = _marksUrl ??
+            await _readStoredMarksUrl() ??
+            'https://flexstudent.nu.edu.pk/Student/StudentMarks';
+        _currentMarksSemId = _marksSemestersQueue.removeAt(0);
+        final targetUrl = _modifyUrlSemester(marksUrl, _currentMarksSemId!);
+        _isSyncingMarks = false;
+        await _controller.loadRequest(Uri.parse(targetUrl));
+      } else {
+        _marksCaptured = true;
+        _isSyncingMarks = false;
+        await _finishSync();
+      }
+    } finally {
+      _isSyncingMarks = false;
+    }
+  }
+
+  Future<void> _finishSync() async {
+    final prefs = await SharedPreferences.getInstance();
+    final currentSelected = prefs.getString('flex_selected_sync_semester');
+    if (currentSelected == null || currentSelected.isEmpty) {
+      if (_latestSemesterId != null && _latestSemesterId!.isNotEmpty) {
+        await prefs.setString('flex_selected_sync_semester', _latestSemesterId!);
+      }
+    }
+    // Keep this sign-in's session for the scheduled background check.
+    unawaited(FlexWatch.rememberSession());
+    await _closeWebView();
   }
 
   String _modifyUrlSemester(String url, String semId) {
@@ -594,29 +713,36 @@ class _UniversityLoginWebViewScreenState
     return result == true;
   }
 
-  Future<bool> _waitForAttendanceAndCapture() async {
-    widget.onSyncProgress?.call('Scraping attendance records...');
-    for (var attempt = 0; attempt < 30; attempt++) {
+  Future<bool> _waitForAttendanceAndCapture([String? targetSemId]) async {
+    final semLabel = _semesterNames[targetSemId] ?? (targetSemId != null && targetSemId.isNotEmpty ? targetSemId : 'records');
+    widget.onSyncProgress?.call('Scraping attendance ($semLabel)...');
+    for (var attempt = 0; attempt < 12; attempt++) {
       if (!mounted) {
         return false;
       }
 
       await _activateAllAttendanceTabs();
-      await _captureAttendanceData();
+      final captured = await _captureAttendanceData(targetSemId);
 
-      if (await _attendanceHasCourseData()) {
+      if (captured || await _attendanceHasCourseData()) {
         return true;
       }
 
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await Future<void>.delayed(const Duration(milliseconds: 350));
     }
 
     await _activateAllAttendanceTabs();
-    await _captureAttendanceData();
+    final result = await _captureAttendanceData(targetSemId);
+    if (!result && targetSemId != null && targetSemId.isNotEmpty) {
+      // Mark as processed with empty snapshot so it won't repeatedly fail or block future syncs
+      final preferences = await SharedPreferences.getInstance();
+      final isCurrent = targetSemId == _latestSemesterId || targetSemId == preferences.getString('flex_selected_sync_semester');
+      await AttendanceStorage.save({'courses': [], 'noRecordFound': true}, targetSemId, isCurrent);
+    }
     return true;
   }
 
-  Future<void> _captureAttendanceData() async {
+  Future<bool> _captureAttendanceData([String? targetSemId]) async {
     try {
       final result = await _controller.runJavaScriptReturningResult('''
         (function() {
@@ -702,12 +828,16 @@ class _UniversityLoginWebViewScreenState
             });
           });
 
+          const alertElement = document.querySelector('.m-alert__text, .alert-danger, .alert');
+          const noRecordFound = alertElement && alertElement.textContent.includes('No Record Found');
+
           return JSON.stringify({
             sourceUrl: window.location.href,
             capturedAt: new Date().toISOString(),
             selectedSemester,
             semesters,
             courses,
+            noRecordFound: !!noRecordFound,
             dashboardLinks: {
               attendance: toAbsolute('/Student/StudentAttendance'),
               marks: toAbsolute('/Student/StudentMarks'),
@@ -719,61 +849,59 @@ class _UniversityLoginWebViewScreenState
 
       final payload = _normalizeJavaScriptResult(result);
       if (payload.isEmpty) {
-        return;
+        return false;
       }
 
       final decoded = jsonDecode(payload);
       if (decoded is! Map<String, dynamic>) {
-        return;
+        return false;
+      }
+
+      // Record any semester names from select options
+      final selectSemesters = decoded['semesters'];
+      if (selectSemesters is List) {
+        for (final sem in selectSemesters) {
+          if (sem is Map<String, dynamic>) {
+            final id = sem['id'] as String?;
+            final name = sem['name'] as String?;
+            if (id != null && id.isNotEmpty && name != null && name.isNotEmpty) {
+              _semesterNames[id] = name;
+            }
+          }
+        }
+      }
+
+      final courses = decoded['courses'];
+      final noRecordFound = decoded['noRecordFound'] == true;
+      final hasData = (courses is List && courses.isNotEmpty) || noRecordFound;
+
+      String? activeSemId = targetSemId;
+      final selectedSem = decoded['selectedSemester'];
+      if ((activeSemId == null || activeSemId.isEmpty) && selectedSem is Map<String, dynamic>) {
+        final id = selectedSem['id'] as String?;
+        if (id != null && id.trim().isNotEmpty) {
+          activeSemId = id.trim();
+        }
       }
 
       final preferences = await SharedPreferences.getInstance();
-      await preferences.setString(_attendanceDataKey, jsonEncode(decoded));
+      final currentSelected = preferences.getString('flex_selected_sync_semester');
+      final isCurrent = (activeSemId != null && activeSemId == _latestSemesterId) ||
+                        (activeSemId != null && activeSemId == currentSelected) ||
+                        (_latestSemesterId == null);
 
-      // Fallback Semester Detection: If flex_selected_sync_semester is empty (e.g. freshers with no transcript history),
-      // extract active semester ID from the #SemId dropdown captured on Attendance page.
-      final existingSem = preferences.getString('flex_selected_sync_semester');
-      if (existingSem == null || existingSem.isEmpty) {
-        String? activeSemId;
-        final selectedSem = decoded['selectedSemester'];
-        if (selectedSem is Map<String, dynamic>) {
-          final id = selectedSem['id'] as String?;
-          if (id != null && id.trim().isNotEmpty) {
-            activeSemId = id.trim();
-          }
-        }
+      await AttendanceStorage.save(decoded, activeSemId, isCurrent);
 
-        if (activeSemId == null || activeSemId.isEmpty) {
-          final semesters = decoded['semesters'];
-          if (semesters is List) {
-            for (final sem in semesters) {
-              if (sem is Map<String, dynamic>) {
-                final id = sem['id'] as String?;
-                final isSel = sem['selected'] == true;
-                if (isSel && id != null && id.trim().isNotEmpty) {
-                  activeSemId = id.trim();
-                  break;
-                }
-              }
-            }
-            if ((activeSemId == null || activeSemId.isEmpty) && semesters.isNotEmpty) {
-              final lastSem = semesters.last;
-              if (lastSem is Map<String, dynamic>) {
-                final id = lastSem['id'] as String?;
-                if (id != null && id.trim().isNotEmpty) {
-                  activeSemId = id.trim();
-                }
-              }
-            }
-          }
-        }
-
-        if (activeSemId != null && activeSemId.isNotEmpty) {
+      if (activeSemId != null && activeSemId.isNotEmpty) {
+        final existingSem = preferences.getString('flex_selected_sync_semester');
+        if (existingSem == null || existingSem.isEmpty) {
           await preferences.setString('flex_selected_sync_semester', activeSemId);
         }
       }
+
+      return hasData;
     } catch (_) {
-      // Intentionally ignored: attendance table can render after page-finished.
+      return false;
     }
   }
 
@@ -947,31 +1075,73 @@ class _UniversityLoginWebViewScreenState
       final preferences = await SharedPreferences.getInstance();
       await preferences.setString(_transcriptDataKey, jsonEncode(decoded));
 
-      // Populate flex_selected_sync_semester automatically from transcript ONLY if user has not selected one yet
-      final existingSem = preferences.getString('flex_selected_sync_semester');
-      if (existingSem == null || existingSem.isEmpty) {
-        if (decoded['semesters'] is List) {
-          final sems = decoded['semesters'] as List;
-          if (sems.isNotEmpty) {
-            final lastSem = sems.last;
-            if (lastSem is Map<String, dynamic>) {
-              final semName = (lastSem['name'] as String? ?? '').trim();
-              final parts = semName.split(RegExp(r'\s+'));
-              if (parts.length == 2) {
-                final term = parts[0].toLowerCase();
-                final yr = int.tryParse(parts[1]);
-                if (yr != null) {
-                  int tCode = 3;
-                  if (term.contains('spring')) {
-                    tCode = 1;
-                  } else if (term.contains('summer')) {
-                    tCode = 2;
-                  }
-                  final autoSemId = '$yr$tCode';
-                  await preferences.setString('flex_selected_sync_semester', autoSemId);
-                }
-              }
+      final sems = decoded['semesters'];
+      final allSemCodes = <String>[];
+      if (sems is List && sems.isNotEmpty) {
+        for (final sem in sems) {
+          if (sem is Map<String, dynamic>) {
+            final name = (sem['name'] as String? ?? '').trim();
+            final code = SemesterInfo.codeFromName(name);
+            if (code.isNotEmpty) {
+              allSemCodes.add(code);
+              _semesterNames[code] = name;
             }
+          }
+        }
+        if (allSemCodes.isNotEmpty) {
+          _latestSemesterId = allSemCodes.last;
+        }
+      }
+
+      var activeUserSem = preferences.getString('flex_selected_sync_semester');
+      if (activeUserSem == null || activeUserSem.isEmpty) {
+        if (_latestSemesterId != null) {
+          activeUserSem = _latestSemesterId;
+          await preferences.setString('flex_selected_sync_semester', _latestSemesterId!);
+        }
+      }
+
+      // Check which semesters are missing in local storage
+      final missingAttendance = <String>[];
+      final missingMarks = <String>[];
+
+      for (final code in allSemCodes) {
+        final hasAttendance = preferences.containsKey('${_attendanceDataKey}_$code');
+        final hasMarks = preferences.containsKey('${_marksDataKey}_$code');
+        if (!hasAttendance) {
+          missingAttendance.add(code);
+        }
+        if (!hasMarks) {
+          missingMarks.add(code);
+        }
+      }
+
+      _attendanceSemestersQueue.clear();
+      final primarySem = (activeUserSem != null && activeUserSem.isNotEmpty)
+          ? activeUserSem
+          : _latestSemesterId;
+
+      if (primarySem != null && primarySem.isNotEmpty) {
+        _attendanceSemestersQueue.add(primarySem);
+      }
+
+      if (missingAttendance.isNotEmpty) {
+        for (final code in missingAttendance) {
+          if (!_attendanceSemestersQueue.contains(code)) {
+            _attendanceSemestersQueue.add(code);
+          }
+        }
+      }
+
+      _marksSemestersQueue.clear();
+      if (primarySem != null && primarySem.isNotEmpty) {
+        _marksSemestersQueue.add(primarySem);
+      }
+
+      if (missingMarks.isNotEmpty) {
+        for (final code in missingMarks) {
+          if (!_marksSemestersQueue.contains(code)) {
+            _marksSemestersQueue.add(code);
           }
         }
       }
@@ -980,30 +1150,38 @@ class _UniversityLoginWebViewScreenState
     }
   }
 
-  Future<bool> _waitForMarksAndCapture() async {
-    widget.onSyncProgress?.call('Scraping marks evaluations...');
-    for (var attempt = 0; attempt < 30; attempt++) {
+  Future<bool> _waitForMarksAndCapture([String? targetSemId]) async {
+    final semLabel = _semesterNames[targetSemId] ?? (targetSemId != null && targetSemId.isNotEmpty ? targetSemId : 'evaluations');
+    widget.onSyncProgress?.call('Scraping marks ($semLabel)...');
+    for (var attempt = 0; attempt < 14; attempt++) {
       if (!mounted) {
         return false;
       }
 
       await _activateAllMarksTabs();
       await _expandAllMarksSections();
-      final captured = await _captureMarksData();
+      final captured = await _captureMarksData(targetSemId);
 
       if (captured) {
         return true;
       }
 
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await Future<void>.delayed(const Duration(milliseconds: 350));
     }
 
     await _activateAllMarksTabs();
     await _expandAllMarksSections();
-    return _captureMarksData();
+    final result = await _captureMarksData(targetSemId);
+    if (!result && targetSemId != null && targetSemId.isNotEmpty) {
+      // Mark as processed with empty snapshot so it won't repeatedly block future syncs
+      final preferences = await SharedPreferences.getInstance();
+      final isCurrent = targetSemId == _latestSemesterId || targetSemId == preferences.getString('flex_selected_sync_semester');
+      await MarksStorage.save({'courses': [], 'noRecordFound': true}, targetSemId, isCurrent);
+    }
+    return true;
   }
 
-  Future<bool> _captureMarksData() async {
+  Future<bool> _captureMarksData([String? targetSemId]) async {
     try {
       final result = await _controller.runJavaScriptReturningResult('''
         (function() {
@@ -1198,12 +1376,30 @@ class _UniversityLoginWebViewScreenState
       }
 
       final preferences = await SharedPreferences.getInstance();
-      final oldJsonString = preferences.getString(_marksDataKey);
-      await MarksStorage.compareAndHighlightNewMarks(decoded, oldJsonString);
-      await preferences.setString(_marksDataKey, jsonEncode(decoded));
+      String? activeSemId = targetSemId;
+      final selectedSem = decoded['selectedSemester'];
+      if ((activeSemId == null || activeSemId.isEmpty) && selectedSem is Map<String, dynamic>) {
+        final id = selectedSem['id'] as String?;
+        if (id != null && id.trim().isNotEmpty) {
+          activeSemId = id.trim();
+        }
+      }
+
+      final currentSelected = preferences.getString('flex_selected_sync_semester');
+      final isCurrent = (activeSemId != null && activeSemId == _latestSemesterId) ||
+                        (activeSemId != null && activeSemId == currentSelected) ||
+                        (_latestSemesterId == null);
+
+      final oldJsonString = activeSemId != null && activeSemId.isNotEmpty
+          ? (preferences.getString('${_marksDataKey}_$activeSemId') ?? preferences.getString(_marksDataKey))
+          : preferences.getString(_marksDataKey);
+
+      if (isCurrent) {
+        await MarksStorage.compareAndHighlightNewMarks(decoded, oldJsonString);
+      }
+      await MarksStorage.save(decoded, activeSemId, isCurrent);
       return true;
     } catch (_) {
-      // Intentionally ignored: marks tables can render after page-finished.
       return false;
     }
   }
