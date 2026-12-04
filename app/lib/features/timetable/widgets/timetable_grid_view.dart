@@ -324,7 +324,7 @@ class TimetableGridView extends StatelessWidget {
               key: gridBoundaryKey,
               child: Container(
                 color: isDark ? AppPalette.dSurface : Colors.white,
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(20),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,

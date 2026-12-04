@@ -207,7 +207,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                         max: 150.0,
                         divisions: 30,
                         activeColor: _accent,
-                        label: '${tempCredits.round()} CH',
+                        label: '${tempCredits.round()} credits',
                         onChanged: (val) {
                           setModalState(() {
                             tempCredits = val;
@@ -216,7 +216,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                       ),
                     ),
                     Text(
-                      '${tempCredits.round()} CH',
+                      '${tempCredits.round()} credits',
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
@@ -253,7 +253,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                       ),
                     ),
                     Text(
-                      '$tempSemesters Sems',
+                      '$tempSemesters semesters',
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
@@ -348,7 +348,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                                   Text(
                                     _currentCgpa.toStringAsFixed(2),
                                     style: TextStyle(
-                                      fontSize: 32,
+                                      fontSize: 30,
                                       fontWeight: FontWeight.w600,
                                       color: HeroCard.fg,
                                     ),
@@ -387,7 +387,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${_completedSemestersCount} / $_totalDegreeSemesters Sems',
+                              '${_completedSemestersCount} of $_totalDegreeSemesters semesters',
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -395,7 +395,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                               ),
                             ),
                             Text(
-                              '${_completedCredits.round()} / ${_totalDegreeCredits.round()} CH',
+                              '${_completedCredits.round()} of ${_totalDegreeCredits.round()} credits',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
@@ -546,13 +546,13 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                     ),
                   ),
 
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 20),
 
                   // Interactive Per-Semester Roadmap Sliders Header
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
+                      Expanded(child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
@@ -564,11 +564,12 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                             ),
                           ),
                           Text(
-                            'Simulate expected SGPA per semester',
+                            'Drag to set the SGPA you expect each semester',
                             style: TextStyle(fontSize: 12, color: mutedColor),
                           ),
                         ],
-                      ),
+                      )),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
@@ -576,7 +577,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          'Projected: ${_projectedFinalCgpa.toStringAsFixed(2)}',
+                          'Final CGPA ${_projectedFinalCgpa.toStringAsFixed(2)}',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -624,7 +625,7 @@ class _CgpaRoadmapSimulatorScreenState extends State<CgpaRoadmapSimulatorScreen>
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    'Semester $semNum Expected SGPA',
+                                    'Semester $semNum',
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,

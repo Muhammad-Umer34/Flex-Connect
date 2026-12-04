@@ -10,7 +10,7 @@ import 'package:app/theme/app_palette.dart';
 class UpdateService {
   UpdateService._();
 
-  static const String currentVersion = '1.0.14';
+  static const String currentVersion = '1.0.15';
   static const MethodChannel _installerChannel =
       MethodChannel('com.example.app/app_installer');
 

@@ -310,7 +310,7 @@ class _RelativeGradingCalculatorScreenState
                 child: Text(clampNote, style: TextStyle(fontSize: 13, color: t.warning, height: 1.4)),
               ),
             ],
-          const SizedBox(height: 28),
+          const SizedBox(height: 20),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [

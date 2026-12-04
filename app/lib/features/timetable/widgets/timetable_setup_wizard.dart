@@ -475,7 +475,7 @@ class TimetableSetupWizard extends StatelessWidget {
           ),
         ],
 
-        const SizedBox(height: 32),
+        const SizedBox(height: 24),
 
         SizedBox(
           width: double.infinity,

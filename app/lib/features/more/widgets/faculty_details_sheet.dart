@@ -132,7 +132,7 @@ class _FacultyDetailsSheetState extends State<FacultyDetailsSheet> {
             children: [
               Text(
                 hasReviews ? avg.toStringAsFixed(1) : '—',
-                style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -1, height: 1, color: t.ink),
+                style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -1, height: 1, color: t.ink),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -292,7 +292,7 @@ class _FacultyDetailsSheetState extends State<FacultyDetailsSheet> {
                 ],
               ),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 20),
             _reviewsSection(t),
           ],
         ),

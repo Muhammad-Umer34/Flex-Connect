@@ -121,9 +121,9 @@ class MarksScreenState extends State<MarksScreen> {
                       const SizedBox(height: 96),
                       const _EmptyMarksState(),
                     ] else ...[
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 20),
                       _buildStatsSection(context),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 20),
                       _buildTabControls(context),
                       const SizedBox(height: 16),
                       _showPlanner ? _buildGradePlanner(context) : _buildCoursesList(context),
@@ -750,7 +750,7 @@ class MarksScreenState extends State<MarksScreen> {
                               ? _buildEmptyChangelogState(isDark)
                               : ListView.builder(
                                   controller: scrollController,
-                                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
                                   itemCount: logs.length,
                                   itemBuilder: (context, index) {
                                     final entry = logs[index];
@@ -779,7 +779,7 @@ class MarksScreenState extends State<MarksScreen> {
           children: [
             Container(
               width: 56,
-              height: 56,
+              height: 48,
               decoration: BoxDecoration(
                 color: isDark ? AppPalette.dRaised : AppPalette.bg,
                 shape: BoxShape.circle,
@@ -1048,6 +1048,10 @@ class _CourseRow extends StatelessWidget {
     final diff = obtained - average;
     final ahead = diff >= 0;
     final diffColor = diff.abs() < 0.05 ? t.muted : (ahead ? t.success : t.danger);
+    // Name without the "(BCS-7B)" section suffix; fall back to the code.
+    final name = course.subtitle?.replaceFirst(RegExp(r'\s*\([^)]*\)\s*$'), '').trim();
+    final title = (name == null || name.isEmpty) ? course.displayTitle : name;
+    final code = title == course.displayTitle ? null : course.displayTitle;
 
     return Semantics(
       button: true,
@@ -1058,7 +1062,7 @@ class _CourseRow extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
           child: Row(
             children: [
               Expanded(
@@ -1066,14 +1070,17 @@ class _CourseRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      course.displayTitle,
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: t.ink, fontSize: 15, fontWeight: FontWeight.w600, height: 1.25),
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      hasScores
-                          ? '${_formatScore(obtained)} of ${_formatScore(weight)} · class average ${_formatScore(average)}'
-                          : 'Nothing uploaded yet',
+                      [
+                        ?code,
+                        hasScores ? '${_formatScore(obtained)} of ${_formatScore(weight)} · avg ${_formatScore(average)}' : 'Nothing uploaded yet',
+                      ].join(' · '),
                       style: TextStyle(color: t.muted, fontSize: 12),
                     ),
                     if (isHighlighted) ...[
@@ -1115,6 +1122,24 @@ class _CourseMarksScreen extends StatelessWidget {
   const _CourseMarksScreen({required this.course});
 
   final MarksCourse course;
+
+  static bool _isTotalRow(MarksRow r) => r.itemNo.trim().isEmpty || r.itemNo.toLowerCase().contains('total');
+
+  static List<MarksRow> _items(MarksSection s) => s.rows.where((r) => !_isTotalRow(r)).toList();
+
+  /// Our own Total row, already in weighted marks; dropped items don't count.
+  static _Weighted _sectionTotal(MarksSection s) {
+    var o = 0.0, w = 0.0, a = 0.0, mn = 0.0, mx = 0.0;
+    for (final r in s.activeItemRows) {
+      final x = _Weighted.of(r);
+      o += x.obtained ?? 0;
+      w += x.weight;
+      a += x.average ?? 0;
+      mn += x.minimum ?? 0;
+      mx += x.maximum ?? 0;
+    }
+    return _Weighted(obtained: o, weight: w, average: a, minimum: mn, maximum: mx);
+  }
 
   static bool _isGrandTotal(MarksSection s) {
     final n = s.sectionName.toLowerCase();
@@ -1170,7 +1195,7 @@ class _CourseMarksScreen extends StatelessWidget {
                   children: [
                     Text(
                       hasScores ? _formatScore(obtained) : '—',
-                      style: TextStyle(color: HeroCard.fg, fontSize: 40, fontWeight: FontWeight.w700, letterSpacing: -1.4, height: 1.1),
+                      style: TextStyle(color: HeroCard.fg, fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -1.4, height: 1.1),
                     ),
                     if (hasScores) ...[
                       const SizedBox(width: 6),
@@ -1207,14 +1232,16 @@ class _CourseMarksScreen extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 20),
           Text('Assessments', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.4, color: t.ink)),
           const SizedBox(height: 12),
           if (sections.isEmpty)
             Text('No assessments recorded for this course yet.', style: TextStyle(color: t.muted, fontSize: 13))
           else
             for (final section in sections) ...[
-              Padding(
+              Builder(builder: (_) {
+                final w = _sectionTotal(section).weight;
+                return Padding(
                 padding: const EdgeInsets.only(left: 4, bottom: 8),
                 child: Row(
                   children: [
@@ -1224,34 +1251,39 @@ class _CourseMarksScreen extends StatelessWidget {
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: t.ink),
                       ),
                     ),
-                    Text(
-                      '${section.rows.length} ${section.rows.length == 1 ? 'item' : 'items'}',
-                      style: TextStyle(fontSize: 12, color: t.muted),
-                    ),
+                    if (w > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                        decoration: BoxDecoration(color: t.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+                        child: Text('${_formatScore(w)}% weightage', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: t.accent)),
+                      ),
                   ],
                 ),
-              ),
+              );
+              }),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
                   color: t.surface,
                   borderRadius: BorderRadius.circular(22),
                 ),
-                child: section.rows.isEmpty
+                child: _items(section).isEmpty
                     ? Padding(
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         child: Text('No marks recorded yet.', style: TextStyle(color: t.muted, fontSize: 12)),
                       )
                     : Column(
                         children: [
-                          for (var i = 0; i < section.rows.length; i++) ...[
+                          for (final (i, row) in _items(section).indexed) ...[
                             if (i > 0) Divider(height: 1, color: t.border),
                             _MarkRowTile(
-                              row: section.rows[i],
+                              row: row,
                               itemLabel: section.itemLabel,
-                              isDropped: section.isRowDropped(section.rows[i]),
+                              isDropped: section.isRowDropped(row),
                             ),
                           ],
+                          Divider(height: 1, color: t.border),
+                          _MarkRowTile(row: _sectionTotal(section), itemLabel: ''),
                         ],
                       ),
               ),
@@ -1263,6 +1295,23 @@ class _CourseMarksScreen extends StatelessWidget {
   }
 }
 
+/// A row in weighted marks: raw value / total × weightage.
+class _Weighted {
+  const _Weighted({this.raw, this.obtained, required this.weight, this.average, this.minimum, this.maximum});
+
+  factory _Weighted.of(MarksRow r) {
+    double? n(String v) => double.tryParse(v.replaceAll('%', '').trim());
+    final w = n(r.weightage) ?? 0;
+    final tot = n(r.total);
+    double? scale(String v) => (tot == null || tot <= 0 || n(v) == null) ? null : n(v)! / tot * w;
+    return _Weighted(raw: r, obtained: scale(r.obtained), weight: w, average: scale(r.average), minimum: scale(r.minimum), maximum: scale(r.maximum));
+  }
+
+  final MarksRow? raw;
+  final double? obtained, average, minimum, maximum;
+  final double weight;
+}
+
 class _MarkRowTile extends StatelessWidget {
   const _MarkRowTile({
     required this.row,
@@ -1270,25 +1319,31 @@ class _MarkRowTile extends StatelessWidget {
     this.isDropped = false,
   });
 
-  final MarksRow row;
+  /// A portal [MarksRow], or a computed section total as [_Weighted].
+  final Object row;
   final String itemLabel;
   final bool isDropped;
 
   static bool _has(String v) => v.trim().isNotEmpty && v.trim() != '-';
+  static String _f(double v) => v.toStringAsFixed(2);
 
   @override
   Widget build(BuildContext context) {
     final t = _Tones.of(context);
-    final isTotal = row.itemNo.trim().isEmpty;
-    final emphasised = isTotal;
+    final r = row is MarksRow ? row as MarksRow : null;
+    final x = r == null ? row as _Weighted : _Weighted.of(r);
+    final isTotal = r == null;
 
-    final label = isTotal ? 'Total' : '$itemLabel ${row.itemNo}';
-    final score = _has(row.total) ? '${row.obtained} / ${row.total}' : row.obtained;
+    final label = isTotal ? 'Total' : '$itemLabel ${r.itemNo}'.trim();
+    final score = x.obtained != null && x.weight > 0
+        ? '${_f(x.obtained!)} / ${_formatScore(x.weight)}'
+        : (r != null && _has(r.total) ? '${r.obtained} / ${r.total}' : r?.obtained ?? '');
 
-    final details = <String>[
-      if (_has(row.weightage)) 'Weight ${row.weightage}%',
-      if (_has(row.average)) 'Average ${row.average}',
-      if (_has(row.minimum) && _has(row.maximum)) 'Range ${row.minimum} to ${row.maximum}',
+    final details = [
+      if (r != null && _has(r.total)) '${r.obtained} / ${r.total}',
+      if (x.average != null) 'avg ${_f(x.average!)}',
+      if (x.minimum != null) 'min ${_f(x.minimum!)}',
+      if (x.maximum != null) 'max ${_f(x.maximum!)}',
     ];
 
     final strike = isDropped ? TextDecoration.lineThrough : null;
@@ -1296,7 +1351,7 @@ class _MarkRowTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 11),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: Column(
@@ -1311,7 +1366,7 @@ class _MarkRowTile extends StatelessWidget {
                       style: TextStyle(
                         color: isDropped ? t.muted : t.ink,
                         fontSize: 13,
-                        fontWeight: emphasised ? FontWeight.w600 : FontWeight.w500,
+                        fontWeight: isTotal ? FontWeight.w600 : FontWeight.w500,
                         decoration: strike,
                       ),
                     ),
@@ -1320,7 +1375,7 @@ class _MarkRowTile extends StatelessWidget {
                 ),
                 if (details.isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  Text(details.join(',  '), style: TextStyle(color: t.muted, fontSize: 11)),
+                  Text(details.join(' · '), style: TextStyle(color: t.muted, fontSize: 11)),
                 ],
               ],
             ),
@@ -1329,10 +1384,11 @@ class _MarkRowTile extends StatelessWidget {
           Text(
             score,
             style: TextStyle(
-              color: isDropped ? t.muted : (emphasised ? t.ink : t.accent),
+              color: isDropped ? t.muted : t.accent,
               fontSize: 14,
-              fontWeight: emphasised ? FontWeight.w600 : FontWeight.w500,
+              fontWeight: isTotal ? FontWeight.w700 : FontWeight.w600,
               decoration: strike,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],

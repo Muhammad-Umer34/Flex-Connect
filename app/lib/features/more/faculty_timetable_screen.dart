@@ -591,7 +591,7 @@ class _FacultyTimetableScreenState extends State<FacultyTimetableScreen> {
             ],
           ),
         ],
-        const SizedBox(height: 28),
+        const SizedBox(height: 20),
         Text('This week', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.4, color: t.ink)),
         const SizedBox(height: 12),
         if (byDay.isEmpty)

@@ -196,10 +196,16 @@ class _FrontCard extends StatelessWidget {
       needsCare = k <= 1;
     }
 
-    Widget stat(String value, String label, {bool warn = false}) => Column(
+    String fmt(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+    Widget stat(String value, String label, {bool warn = false, String? outOf}) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(value, style: const TextStyle(color: white, fontSize: 38, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.1)),
+            Text.rich(
+              TextSpan(text: value, children: [
+                if (outOf != null) TextSpan(text: ' / $outOf', style: TextStyle(color: sub, fontSize: 18, fontWeight: FontWeight.w500, letterSpacing: 0)),
+              ]),
+              style: const TextStyle(color: white, fontSize: 38, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.1),
+            ),
             Text(label, style: TextStyle(color: warn ? care : sub, fontSize: 12)),
           ],
         );
@@ -236,7 +242,7 @@ class _FrontCard extends StatelessWidget {
           children: [
             stat(bigValue, bigLabel, warn: needsCare),
             const SizedBox(width: 28),
-            stat(marksText, weight > 0 ? 'Marks so far' : 'No marks yet'),
+            stat(marksText, weight > 0 ? 'Marks so far' : 'No marks yet', outOf: weight > 0 ? fmt(weight) : null),
           ],
         ),
         const SizedBox(height: 16),

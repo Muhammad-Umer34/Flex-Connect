@@ -278,7 +278,7 @@ class _TodayTimetableScreenState extends State<TodayTimetableScreen> {
                       _buildQuietCard(t, Icons.check_circle_outline_rounded, 'Done for today', "You've finished all your classes.")
                     else if (classes.isEmpty && todayExam == null)
                       _buildQuietCard(t, Icons.coffee_outlined, 'No classes today', 'Nothing on your timetable for today.'),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 20),
                   ],
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -544,7 +544,7 @@ class _TodayTimetableScreenState extends State<TodayTimetableScreen> {
     ].join('   ');
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

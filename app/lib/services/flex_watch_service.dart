@@ -31,6 +31,19 @@ class FlexWatch {
   static const _timeKey = 'flex_watch_time';
   static const _cookieKey = 'flex_watch_cookie';
   static const _hashKey = 'flex_watch_hash_';
+  static const _lastKey = 'flex_watch_last';
+
+  /// When the background check last ran and what it found, e.g. (time, 'no changes').
+  static Future<(DateTime, String)?> lastRun() async {
+    final raw = (await SharedPreferences.getInstance()).getString(_lastKey);
+    final i = raw?.indexOf('|') ?? -1;
+    if (i < 0) return null;
+    final at = DateTime.tryParse(raw!.substring(0, i));
+    return at == null ? null : (at, raw.substring(i + 1));
+  }
+
+  static Future<void> _recordRun(SharedPreferences prefs, String result) =>
+      prefs.setString(_lastKey, '${DateTime.now().toIso8601String()}|$result');
 
   static Future<void> init() => Workmanager().initialize(flexWatchDispatcher);
 
@@ -98,6 +111,7 @@ class FlexWatch {
     for (final entry in pages.entries) {
       final text = cookie == null ? null : await _fetchTables(entry.value, cookie);
       if (text == null) {
+        await _recordRun(prefs, 'sign-in expired');
         if (!silent) await _notify('Refresh your Flex data', 'Your Flex sign-in has expired. Open Flex Connect to check for new marks and attendance.');
         return;
       }
@@ -106,6 +120,7 @@ class FlexWatch {
       if (old != null && old != hash) changed.add(entry.key);
       await prefs.setString(_hashKey + entry.key, hash);
     }
+    await _recordRun(prefs, changed.isEmpty ? 'no changes' : 'new ${changed.join(' and ')}');
     if (changed.isNotEmpty && !silent) {
       await _notify('New ${changed.join(' and ')} on Flex', 'Open Flex Connect to see what changed.');
     }
@@ -147,17 +162,17 @@ class FlexWatch {
 
   static Future<FlutterLocalNotificationsPlugin> _notifications() async {
     final plugin = FlutterLocalNotificationsPlugin();
-    await plugin.initialize(settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')));
+    await plugin.initialize(const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')));
     return plugin;
   }
 
   static Future<void> _notify(String title, String body) async {
     final n = await _notifications();
     await n.show(
-      id: 7,
-      title: title,
-      body: body,
-      notificationDetails: const NotificationDetails(
+      7,
+      title,
+      body,
+      const NotificationDetails(
         android: AndroidNotificationDetails('flex_updates', 'Flex updates', channelDescription: 'New marks and attendance from Flex'),
       ),
     );

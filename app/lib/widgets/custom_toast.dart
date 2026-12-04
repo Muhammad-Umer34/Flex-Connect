@@ -31,7 +31,7 @@ class CustomToast {
         behavior: SnackBarBehavior.floating,
         backgroundColor: Colors.transparent,
         elevation: 0,
-        margin: const EdgeInsets.all(24),
+        margin: const EdgeInsets.all(20),
         padding: EdgeInsets.zero,
         duration: const Duration(seconds: 3),
         content: Center(

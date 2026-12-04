@@ -85,7 +85,7 @@ class AttendanceScreenState extends State<AttendanceScreen> {
                     ] else ...[
                       const SizedBox(height: 24),
                       _Overview(snapshot: _snapshot!),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 20),
                       Text(
                         'Your courses',
                         style: TextStyle(color: t.ink, fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: -0.3),
@@ -252,7 +252,7 @@ class _CourseRow extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
           child: Row(
             children: [
               Expanded(
@@ -390,7 +390,7 @@ class CourseAttendanceScreen extends StatelessWidget {
               count('Absent', course.absentCount, t.danger, t.dangerSoft),
             ],
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 20),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [

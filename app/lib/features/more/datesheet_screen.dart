@@ -421,7 +421,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
               const SizedBox(height: 14),
               FilledButton(
                 onPressed: picked ? _generateDatesheet : _pickFile,
-                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 13)),
                 child: Text(picked ? 'Find my exams' : 'Choose a file first'),
               ),
             ],
@@ -477,7 +477,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
             ],
           ),
         ],
-        const SizedBox(height: 28),
+        const SizedBox(height: 20),
         Row(
           children: [
             Expanded(
@@ -632,7 +632,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
     ].join('   ');
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -750,7 +750,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 40),
+          const SizedBox(height: 28),
 
           Container(
             decoration: BoxDecoration(
@@ -803,7 +803,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                       ),
                       children: [
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                           child: Text(
                             event.date,
                             style: TextStyle(
@@ -814,7 +814,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                           child: Text(
                             event.day,
                             style: TextStyle(
@@ -824,7 +824,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                           child: Text(
                             event.time,
                             style: TextStyle(
@@ -835,7 +835,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                           child: Text(
                             event.courseCode,
                             style: TextStyle(
@@ -846,7 +846,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                           child: Row(
                             children: [
                               Flexible(
@@ -865,7 +865,7 @@ class _DatesheetScreenState extends State<DatesheetScreen> {
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                           child: Text(
                             event.section,
                             style: TextStyle(

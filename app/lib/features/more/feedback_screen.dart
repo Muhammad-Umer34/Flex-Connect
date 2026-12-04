@@ -240,7 +240,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                   const SizedBox(height: 24),
                   FilledButton(
                     onPressed: _isLoading ? null : _submitFeedback,
-                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 13)),
                     child: _isLoading
                         ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: t.onAccent, strokeWidth: 2))
                         : const Text('Send feedback'),

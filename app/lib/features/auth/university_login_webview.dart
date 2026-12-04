@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:app/services/flex_watch_service.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -329,7 +328,6 @@ class _UniversityLoginWebViewScreenState
       }
     }
     // Keep this sign-in's session for the scheduled background check.
-    unawaited(FlexWatch.rememberSession());
     await _closeWebView();
   }
 

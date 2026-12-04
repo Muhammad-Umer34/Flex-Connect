@@ -105,7 +105,7 @@ class _AbsoluteGradingCalculatorScreenState extends State<AbsoluteGradingCalcula
               decoration: BoxDecoration(color: t.dangerSoft, borderRadius: BorderRadius.circular(14)),
               child: Text('Please enter a valid percentage between 0 and 100.', style: TextStyle(fontSize: 13, color: t.danger)),
             ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 20),
           Text('Grading scale', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: t.ink)),
           const SizedBox(height: 10),
           Container(

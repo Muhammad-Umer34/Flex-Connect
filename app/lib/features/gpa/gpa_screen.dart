@@ -296,11 +296,9 @@ class GpaScreenState extends State<GpaScreen> {
                       const SizedBox(height: 96),
                       const _EmptyGpaState(),
                     ] else ...[
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 20),
                       _buildGpaSection(context),
-                      const SizedBox(height: 12),
-                      _buildLinks(context),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 24),
                       _LatestSemesterCalculator(
                         semester: _snapshot!.semesters[_selectedSemesterIndex],
                         selectedGrades: _selectedGrades,
@@ -325,6 +323,8 @@ class GpaScreenState extends State<GpaScreen> {
                           );
                         },
                       ),
+                      const SizedBox(height: 16),
+                      _buildLinks(context),
                     ],
                   ],
                 ),
@@ -416,7 +416,7 @@ class GpaScreenState extends State<GpaScreen> {
     Widget row(IconData icon, String title, String note, Widget Function(BuildContext) page) => InkWell(
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: page)),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
             child: Row(
               children: [
                 Icon(icon, size: 20, color: t.muted),
@@ -517,10 +517,10 @@ class _LatestSemesterCalculator extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Your courses', style: TextStyle(color: t.ink, fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
+        Text('Your courses', style: TextStyle(color: t.ink, fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
         const SizedBox(height: 2),
-        Text('Pick the grade you expect. Your GPA above updates as you go.', style: TextStyle(color: t.muted, fontSize: 13)),
-        const SizedBox(height: 14),
+        Text('Pick the grade you expect in each course', style: TextStyle(color: t.muted, fontSize: 13)),
+        const SizedBox(height: 10),
         Container(
           decoration: BoxDecoration(
             color: t.surface,
@@ -543,9 +543,10 @@ class _LatestSemesterCalculator extends StatelessWidget {
                   onMcaChanged: onMcaChanged,
                 ),
               ],
+              if (totalCreditHours > 0) ...[
               Divider(height: 1, color: t.border),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                 child: Row(
                   children: [
                     Expanded(child: Text('Credits counted', style: TextStyle(color: t.muted, fontSize: 13))),
@@ -557,10 +558,11 @@ class _LatestSemesterCalculator extends StatelessWidget {
                   ],
                 ),
               ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
@@ -568,7 +570,7 @@ class _LatestSemesterCalculator extends StatelessWidget {
             icon: const Icon(Icons.description_outlined, size: 18),
             label: const Text('Generate report'),
             style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 16),
+              padding: const EdgeInsets.symmetric(vertical: 13),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),
           ),
@@ -609,7 +611,8 @@ class _GradeRow extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final dropdownBg = isDark ? AppPalette.dRaised : AppPalette.surface;
 
-    final credits = double.tryParse(course.creditHours)?.toStringAsFixed(1) ?? course.creditHours;
+    final ch = double.tryParse(course.creditHours);
+    final credits = ch == null ? course.creditHours : (ch == ch.roundToDouble() ? ch.toStringAsFixed(0) : '$ch');
 
     final normalizedCode = course.code.trim().toUpperCase();
     final scheme = gradingSchemes[normalizedCode] ?? 'absolute';
@@ -649,130 +652,105 @@ class _GradeRow extends StatelessWidget {
             : GradingUtils.calculateRelativeGrade(predictedScore, mca))
         : '—';
 
-    final smallStyle = TextStyle(fontFamily: 'Manrope', color: t.ink, fontSize: 12, fontWeight: FontWeight.w500);
+    final note = [
+      '$credits credits',
+      if (mc != null) 'on track for $predictedGrade, best $maxGrade' else 'no marks yet',
+      if (!isAbsolute) 'relative',
+    ].join(' · ');
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+      child: Row(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(course.courseName, style: TextStyle(color: t.ink, fontSize: 15, fontWeight: FontWeight.w600, height: 1.25)),
-                    const SizedBox(height: 2),
-                    Text(
-                      mc == null
-                          ? '$credits credits · no marks yet'
-                          : '$credits credits · on track for $predictedGrade, best $maxGrade',
-                      style: TextStyle(color: t.muted, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                height: 36,
-                padding: const EdgeInsets.only(left: 12, right: 6),
-                decoration: BoxDecoration(
-                  color: t.fill,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: selectedGrade,
-                    isDense: true,
-                    dropdownColor: dropdownBg,
-                    borderRadius: BorderRadius.circular(22),
-                    icon: Icon(Icons.keyboard_arrow_down_rounded, color: t.muted, size: 18),
-                    style: TextStyle(fontFamily: 'Manrope', color: t.ink, fontSize: 15, fontWeight: FontWeight.w600),
-                    hint: Text('Grade', style: TextStyle(color: t.muted, fontSize: 13)),
-                    items: [
-                      for (final grade in gradeOptions) DropdownMenuItem<String>(value: grade, child: Text(grade)),
-                    ],
-                    onChanged: onChanged,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(bottom: 4),
-              dense: true,
-              visualDensity: VisualDensity.compact,
-              minTileHeight: 32,
-              shape: const Border(),
-              collapsedShape: const Border(),
-              iconColor: t.muted,
-              collapsedIconColor: t.muted,
-              expandedAlignment: Alignment.centerLeft,
-              title: Text(
-                isAbsolute ? 'Graded absolute' : 'Graded relative, class average $mca%',
-                style: TextStyle(color: t.muted, fontSize: 12),
-              ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  spacing: 14,
-                  runSpacing: 6,
-                  children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Grading ', style: TextStyle(color: t.muted, fontSize: 12)),
-                  DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: scheme,
-                      isDense: true,
-                      style: smallStyle,
-                      dropdownColor: dropdownBg,
-                      icon: Icon(Icons.keyboard_arrow_down_rounded, color: t.muted, size: 16),
-                      items: const [
-                        DropdownMenuItem(value: 'absolute', child: Text('Absolute')),
-                        DropdownMenuItem(value: 'relative', child: Text('Relative')),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) onSchemeChanged(normalizedCode, val);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              if (!isAbsolute)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('Class average ', style: TextStyle(color: t.muted, fontSize: 12)),
-                    DropdownButtonHideUnderline(
-                      child: DropdownButton<int>(
-                        value: mca,
-                        isDense: true,
-                        style: smallStyle,
-                        dropdownColor: dropdownBg,
-                        menuMaxHeight: 320,
-                        icon: Icon(Icons.keyboard_arrow_down_rounded, color: t.muted, size: 16),
-                        items: [
-                          for (var val = 30; val <= 91; val++) DropdownMenuItem(value: val, child: Text('$val%')),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) onMcaChanged(normalizedCode, val);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                  ],
-                ),
+                Text(course.courseName,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: t.ink, fontSize: 15, fontWeight: FontWeight.w600, height: 1.25)),
+                const SizedBox(height: 2),
+                Text(note, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: t.muted, fontSize: 12)),
               ],
             ),
           ),
+          IconButton(
+            tooltip: 'Grading for ${course.courseName}',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.tune_rounded, size: 18, color: t.muted),
+            onPressed: () => _showGrading(context, normalizedCode, scheme, mca),
+          ),
+          Container(
+            height: 36,
+            padding: const EdgeInsets.only(left: 12, right: 6),
+            decoration: BoxDecoration(color: t.fill, borderRadius: BorderRadius.circular(12)),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: selectedGrade,
+                isDense: true,
+                dropdownColor: dropdownBg,
+                borderRadius: BorderRadius.circular(16),
+                icon: Icon(Icons.keyboard_arrow_down_rounded, color: t.muted, size: 18),
+                style: TextStyle(fontFamily: 'Manrope', color: t.ink, fontSize: 15, fontWeight: FontWeight.w600),
+                hint: Text('Grade', style: TextStyle(color: t.muted, fontSize: 13)),
+                items: [for (final grade in gradeOptions) DropdownMenuItem<String>(value: grade, child: Text(grade))],
+                onChanged: onChanged,
+              ),
+            ),
+          ),
         ],
+      ),
+    );
+  }
+
+  void _showGrading(BuildContext context, String code, String scheme, int mca) {
+    final t = _Tones.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheet) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(course.courseName, style: TextStyle(color: t.ink, fontSize: 17, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text('How is this course graded? This changes the predicted grade.', style: TextStyle(color: t.muted, fontSize: 13)),
+              const SizedBox(height: 16),
+              SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 'absolute', label: Text('Absolute')),
+                  ButtonSegment(value: 'relative', label: Text('Relative')),
+                ],
+                selected: {scheme},
+                onSelectionChanged: (v) {
+                  setSheet(() => scheme = v.first);
+                  onSchemeChanged(code, scheme);
+                },
+              ),
+              if (scheme == 'relative') ...[
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(child: Text('Class average', style: TextStyle(color: t.ink, fontSize: 14))),
+                    Text('$mca%', style: TextStyle(color: t.ink, fontSize: 15, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+                Slider(
+                  value: mca.toDouble(),
+                  min: 30,
+                  max: 91,
+                  divisions: 61,
+                  label: '$mca%',
+                  onChanged: (v) => setSheet(() => mca = v.round()),
+                  onChangeEnd: (v) => onMcaChanged(code, v.round()),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

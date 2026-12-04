@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'features/auth/credential_gate.dart';
@@ -22,7 +23,7 @@ void main() async {
   // Trigger telemetry logging for already logged in users in the background
   TelemetryService.recordLaunch();
   HomeWidgetService.updateNextClassWidget();
-  FlexWatch.init();
+  FlexWatch.init().then((_) => FlexWatch.setTime(null));
 
   runApp(
     const RestartWidget(
@@ -47,8 +48,19 @@ class FlexConnectApp extends StatelessWidget {
           darkTheme: AppTheme.dark(),
           themeMode: currentMode,
           builder: (context, child) {
-            AppPalette.isDarkNow = Theme.of(context).brightness == Brightness.dark;
-            return child!;
+            final theme = Theme.of(context);
+            final dark = theme.brightness == Brightness.dark;
+            AppPalette.isDarkNow = dark;
+            // Android's own status and navigation bars don't follow the app theme by themselves.
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
+                statusBarColor: Colors.transparent,
+                systemNavigationBarColor: theme.scaffoldBackgroundColor,
+                systemNavigationBarDividerColor: theme.scaffoldBackgroundColor,
+                systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+              ),
+              child: child!,
+            );
           },
           home: const AppEntry(),
         );

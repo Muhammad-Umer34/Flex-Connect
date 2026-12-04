@@ -294,7 +294,7 @@ class _AppEntryState extends State<AppEntry> {
                           letterSpacing: 0,
                         ),
                       ),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 24),
 
                       // Login Form Container Card
                       Container(
@@ -302,7 +302,7 @@ class _AppEntryState extends State<AppEntry> {
                           color: isDark ? AppPalette.dSurface : Colors.white,
                           borderRadius: BorderRadius.circular(22),
                         ),
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(20),
                         child: Form(
                           key: _formKey,
                           child: Column(
@@ -364,7 +364,7 @@ class _AppEntryState extends State<AppEntry> {
                                 obscureText: _obscurePassword,
                                 validator: _validatePassword,
                               ),
-                              const SizedBox(height: 28),
+                              const SizedBox(height: 20),
 
                               // Action Button
                               SizedBox(

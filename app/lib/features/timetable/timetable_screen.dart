@@ -604,7 +604,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
       children: [
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           decoration: BoxDecoration(
             color: surface,
             borderRadius: BorderRadius.circular(22),

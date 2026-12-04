@@ -18,21 +18,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final List<OnboardingSlide> _slides = [
     OnboardingSlide(
       title: 'Portal sync and marks alerts',
-      description: 'Sync your grades, transcripts, and courses with offline caching and real-time alerts whenever new marks are posted.',
+      description: 'Your grades, transcript and courses, saved on your phone. Pick a time and the app checks Flex daily for new marks.',
       icon: Icons.sync_rounded,
       iconColor: AppPalette.accentNow,
       bgColor: AppPalette.accentSoft,
     ),
     OnboardingSlide(
-      title: 'Attendance & Safe Bunks',
-      description: 'Monitor your attendance percentages in real-time. Know exactly how many classes you can miss safely without risking a fine.',
+      title: 'Attendance and absences left',
+      description: 'See how many classes you can still miss in each course and stay above the 80% you need to sit the final.',
       icon: Icons.event_available_rounded,
       iconColor: AppPalette.success,
       bgColor: AppPalette.successSoft,
     ),
     OnboardingSlide(
-      title: 'Timetable & Home Widget',
-      description: 'Upload your campus schedule, pin the Next Class Android widget to your home screen, and find free classrooms on campus.',
+      title: 'Timetable and home widget',
+      description: 'Load your campus timetable, pin the next-class widget to your home screen, and find free classrooms on campus.',
       icon: Icons.calendar_month_rounded,
       iconColor: AppPalette.accentNow,
       bgColor: AppPalette.accentSoft,

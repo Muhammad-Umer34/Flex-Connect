@@ -66,7 +66,7 @@ class TranscriptScreenState extends State<TranscriptScreen> {
                     ] else ...[
                       const SizedBox(height: 8),
                       _Overview(semesters: _snapshot!.semesters),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 24),
                       Text('Semesters', style: TextStyle(color: t.ink, fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
                       const SizedBox(height: 2),
                       Text('Newest first. Tap one to see its courses.', style: TextStyle(color: t.muted, fontSize: 13)),
@@ -142,11 +142,11 @@ class _Overview extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             latest.cgpa ?? '—',
-            style: TextStyle(color: HeroCard.fg, fontSize: 40, fontWeight: FontWeight.w700, letterSpacing: -1.4, height: 1.1),
+            style: TextStyle(color: HeroCard.fg, fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -1.4, height: 1.1),
           ),
           const SizedBox(height: 4),
           Text(
-            '${semesters.length} ${semesters.length == 1 ? 'semester' : 'semesters'}, $totalCourses courses$earnedText',
+            '${semesters.length} ${semesters.length == 1 ? 'semester' : 'semesters'}, $totalCourses ${totalCourses == 1 ? 'course' : 'courses'}$earnedText',
             style: TextStyle(color: HeroCard.sub, fontSize: 13),
           ),
           if (hasTrend) ...[
@@ -229,7 +229,7 @@ class _SemesterTranscriptCard extends StatelessWidget {
           InkWell(
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
               child: Row(
                 children: [
                   Expanded(

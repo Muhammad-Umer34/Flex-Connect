@@ -460,7 +460,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
               const SizedBox(height: 14),
               FilledButton(
                 onPressed: hasAny ? _generateSchedule : () => _pickFile(false),
-                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 13)),
                 child: Text(hasAny ? 'Find my slots' : 'Choose a PDF first'),
               ),
             ],
@@ -534,7 +534,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
             ],
           ),
         ],
-        const SizedBox(height: 28),
+        const SizedBox(height: 20),
         Row(
           children: [
             Expanded(
@@ -699,7 +699,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
     ].join('   ');
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -820,7 +820,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 40),
+          const SizedBox(height: 28),
 
           // Schedule Table
           Container(
@@ -875,7 +875,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                       children: [
                         // Date Column
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -900,7 +900,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                         ),
                         // Time Column
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                           child: Text(
                             event.time,
                             style: TextStyle(
@@ -912,7 +912,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                         ),
                         // Course & Teacher
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -945,7 +945,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                         ),
                         // Venue
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
@@ -965,7 +965,7 @@ class _RecheckingScheduleScreenState extends State<RecheckingScheduleScreen> {
                         ),
                         // Original Exam
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                           child: Text(
                             event.day.split('|').length > 1 ? event.day.split('|')[1].trim() : 'N/A',
                             style: TextStyle(

@@ -1,4 +1,3 @@
-import 'package:app/services/flex_watch_service.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../timetable/timetable_screen.dart';
@@ -124,7 +123,7 @@ class MoreScreen extends StatelessWidget {
                 onTap: () => _open(context, const CgpaRoadmapSimulatorScreen()),
               ),
             ]),
-            const SizedBox(height: 28),
+            const SizedBox(height: 20),
             const _GroupHeading('Campus'),
             _Group(children: [
               _NavRow(
@@ -158,12 +157,11 @@ class MoreScreen extends StatelessWidget {
                 onTap: () => _open(context, const FreeRoomFinderScreen()),
               ),
             ]),
-            const SizedBox(height: 28),
+            const SizedBox(height: 20),
             const _GroupHeading('App'),
             _Group(children: [
               const _ThemeRow(),
               const _AutoSyncRow(),
-              const _DailyCheckRow(),
               _NavRow(
                 icon: Icons.chat_bubble_outline_rounded,
                 title: 'Send feedback',
@@ -439,76 +437,6 @@ class _AutoSyncRowState extends State<_AutoSyncRow> {
             ),
             Switch.adaptive(value: _enabled ?? false, onChanged: _enabled == null ? null : _toggle),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DailyCheckRow extends StatefulWidget {
-  const _DailyCheckRow();
-
-  @override
-  State<_DailyCheckRow> createState() => _DailyCheckRowState();
-}
-
-class _DailyCheckRowState extends State<_DailyCheckRow> {
-  TimeOfDay? _time;
-  bool _loaded = false;
-
-  @override
-  void initState() {
-    super.initState();
-    FlexWatch.time().then((t) {
-      if (mounted) setState(() { _time = t; _loaded = true; });
-    });
-  }
-
-  Future<void> _pick() async {
-    final t = await showTimePicker(
-      context: context,
-      initialTime: _time ?? const TimeOfDay(hour: 20, minute: 0),
-      helpText: 'Check Flex every day at',
-    );
-    if (t == null) return;
-    await FlexWatch.setTime(t);
-    if (mounted) setState(() => _time = t);
-  }
-
-  Future<void> _turnOff() async {
-    await FlexWatch.setTime(null);
-    if (mounted) setState(() => _time = null);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = _Tones.of(context);
-    final on = _time != null;
-    return MergeSemantics(
-      child: InkWell(
-        onTap: _loaded ? _pick : null,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
-          child: Row(
-            children: [
-              const _IconTile(Icons.notifications_active_outlined),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Check for new marks', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: t.ink)),
-                    const SizedBox(height: 1),
-                    Text(
-                      on ? 'Every day around ${_time!.format(context)}. Tap to change' : 'Get a notification when marks or attendance change',
-                      style: TextStyle(fontSize: 12, color: t.muted),
-                    ),
-                  ],
-                ),
-              ),
-              Switch.adaptive(value: on, onChanged: !_loaded ? null : (v) => v ? _pick() : _turnOff()),
-            ],
-          ),
         ),
       ),
     );
